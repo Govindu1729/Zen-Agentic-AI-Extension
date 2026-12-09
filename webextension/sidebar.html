@@ -170,6 +170,90 @@
         @keyframes spin {
             to { transform: rotate(360deg); }
         }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px 8px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 13px;
+            color: #666;
+            border-bottom: 2px solid transparent;
+        }
+
+        .tab-btn.active {
+            color: #1976d2;
+            border-bottom-color: #1976d2;
+            font-weight: 600;
+        }
+
+        .tab-view {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .tab-view.active {
+            display: flex;
+        }
+
+        #playgroundView {
+            overflow: hidden;
+        }
+
+        /* Allowlist panel */
+        .allowlist-panel {
+            display: none;
+            padding: 12px 16px;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fffde7;
+        }
+
+        .allowlist-panel.open {
+            display: block;
+        }
+
+        .allowlist-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 0;
+            font-size: 12px;
+        }
+
+        .allowlist-item button {
+            padding: 2px 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .small-btn {
+            padding: 2px 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            background: white;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .tools-row2 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            padding: 0 16px 16px;
+        }
     </style>
 </head>
 <body>
@@ -182,23 +266,59 @@
             </div>
         </header>
 
-        <div class="tools">
-            <button class="tool-btn" id="btnSnapshot" disabled>📸 Snapshot</button>
-            <button class="tool-btn" id="btnNetwork" disabled>🌐 Network</button>
-            <button class="tool-btn" id="btnAnalyze" disabled>📊 Analyze</button>
-            <button class="tool-btn" id="btnScreenCapture" disabled>🖥️ Screen</button>
+        <div class="tabs">
+            <button class="tab-btn active" id="tabChat">💬 Chat</button>
+            <button class="tab-btn" id="tabPlayground">🧪 Playground</button>
+            <button class="tab-btn" id="tabInspector">🔍 Inspector</button>
         </div>
 
-        <div class="chat" id="chatMessages">
-            <div class="message system">Welcome to Zen Agentic AI. Click Connect to start.</div>
+        <div class="allowlist-panel" id="allowlistPanel">
+            <strong style="font-size: 12px;">Consent allowlist</strong>
+            <div id="allowlistInfo"></div>
+            <div style="margin-top: 8px; display: flex; gap: 8px;">
+                <button class="small-btn" id="btnExportAudit">⬇ Export audit log</button>
+            </div>
         </div>
 
-        <div class="chat-input">
-            <input type="text" id="chatInput" placeholder="Ask about this page..." disabled>
-            <button id="sendBtn" disabled>Send</button>
+        <!-- Chat tab -->
+        <div class="tab-view active" id="chatView">
+            <div class="tools">
+                <button class="tool-btn" id="btnSnapshot" disabled>📸 Snapshot</button>
+                <button class="tool-btn" id="btnNetwork" disabled>🌐 Network</button>
+                <button class="tool-btn" id="btnAnalyze" disabled>📊 Analyze</button>
+                <button class="tool-btn" id="btnScreenCapture" disabled>🖥️ Screen</button>
+            </div>
+            <div class="tools-row2">
+                <button class="tool-btn" id="btnClick" disabled>👆 Click</button>
+                <button class="tool-btn" id="btnType" disabled>⌨️ Type</button>
+                <button class="tool-btn" id="btnGo" disabled>🔗 Go to URL</button>
+            </div>
+
+            <div class="chat" id="chatMessages">
+                <div class="message system">Welcome to Zen Agentic AI. Connecting to native host…</div>
+            </div>
+
+            <div class="chat-input">
+                <input type="text" id="chatInput" placeholder="Ask about this page..." disabled>
+                <button id="sendBtn" disabled>Send</button>
+            </div>
+        </div>
+
+        <!-- Playground tab -->
+        <div class="tab-view" id="playgroundView"></div>
+
+        <!-- Inspector tab -->
+        <div class="tab-view" id="inspectorView" style="padding: 16px; overflow-y: auto;">
+            <div class="message system">
+                <strong>Visual Element Inspector</strong>
+                <p style="margin-top: 8px;">Highlights elements on the page with UIDs. Hover to preview, click to inspect.</p>
+            </div>
+            <button class="tool-btn" id="btnToggleInspector" style="width: 100%; margin-top: 8px;">🔍 Toggle Inspector Overlay</button>
+            <div id="inspectorStatus" class="message system" style="margin-top: 12px; display: none;"></div>
         </div>
     </div>
 
+    <script src="src/playground/mcp-playground.js"></script>
     <script src="sidebar.js"></script>
 </body>
 </html>

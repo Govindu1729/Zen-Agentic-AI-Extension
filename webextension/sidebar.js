@@ -23,6 +23,103 @@ let isConnected = false;
 let messageId = 0;
 let confirmationPending = null;
 
+// Audit log of confirmed AI-driven actions (exportable, privacy-local)
+const auditLog = [];
+
+function recordAudit(entry) {
+  auditLog.push({ ts: new Date().toISOString(), ...entry });
+}
+
+// ============================================================
+// CORE HELPERS
+// ============================================================
+
+/**
+ * Append a message bubble to the chat view.
+ * @returns {HTMLElement} the message element (so callers can remove it later)
+ */
+function addMessage(text, kind = 'assistant') {
+  const el = document.createElement('div');
+  el.className = `message ${kind}`;
+  if (kind === 'loading') {
+    el.innerHTML = `<span class="loading"></span> ${escapeHtml(text)}`;
+  } else {
+    el.textContent = text;
+  }
+  chatMessages.appendChild(el);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return el;
+}
+
+/** Send an action to the background script and await its response. */
+function sendToBackground(action, extra = {}) {
+  return browser.runtime.sendMessage({ action, ...extra });
+}
+
+/** Send a raw JSON-RPC request to the native host via background. */
+function sendToNative(method, params = {}) {
+  return sendToBackground('send_to_native', {
+    data: { id: `native_${++messageId}`, method, params },
+  }).then((resp) => {
+    if (!resp || resp.success === false) {
+      throw new Error((resp && resp.error) || 'Native request failed');
+    }
+    return resp.result;
+  });
+}
+
+/** Invoke an MCP tool by name through the native host. */
+function callMcpTool(toolName, args = {}) {
+  return sendToNative('call_mcp_tool', { tool_name: toolName, arguments: args });
+}
+
+/** Send a destructive action to the native host after consent bookkeeping. */
+function sendToNativeWithConfirmation(method, params = {}) {
+  recordAudit({ action: method, params, confirmed: true });
+  return sendToNative(method, params);
+}
+
+/** Render an MCP analysis result as readable text. */
+function formatAnalysis(res) {
+  if (!res) return '';
+  const data = res.data !== undefined ? res.data : res;
+  if (typeof data === 'string') return data;
+  const lines = [];
+  const push = (label, value) => {
+    if (value === undefined || value === null) return;
+    if (typeof value === 'object') value = JSON.stringify(value);
+    lines.push(`${label}: ${value}`);
+  };
+  push('Summary', data.summary);
+  push('Response', data.response);
+  push('Text', data.text);
+  if (data.sentiment) {
+    push('Sentiment', `pos ${data.sentiment.positive} / neg ${data.sentiment.negative} / neu ${data.sentiment.neutral}`);
+  }
+  if (Array.isArray(data.entities) && data.entities.length) {
+    push('Entities', data.entities.slice(0, 10).map((e) => `${e.text} (${e.type})`).join(', '));
+  }
+  if (Array.isArray(data.keywords) && data.keywords.length) {
+    push('Keywords', data.keywords.join(', '));
+  }
+  if (data.intent) push('Intent', JSON.stringify(data.intent));
+  if (!lines.length) return JSON.stringify(data).slice(0, 500);
+  return lines.join('\n');
+}
+
+/** Enable/disable tool buttons based on connection state. */
+function setToolsEnabled(enabled) {
+  const buttons = [
+    btnSnapshot, btnNetwork, btnAnalyze, btnScreenCapture,
+    btnClick, btnType, btnGo, btnAllowlist,
+  ];
+  for (const btn of buttons) {
+    if (btn) btn.disabled = !enabled;
+  }
+  if (chatInput) chatInput.disabled = !enabled;
+  if (sendBtn) sendBtn.disabled = !enabled;
+}
+
 // Phase 2: User consent preferences
 let globalAllowlist = new Set();  // method types user has "never ask again" for
 const consentExpiryDays = 365;   // 1 year expiry
@@ -49,112 +146,89 @@ function showConfirmation({
   text,
   confirmText = "Confirm",
   cancelText = "Cancel",
-  onConfirm,
-  onCancel,
+  methodType = null,
   timeoutMs = 30000,
   skipAllowed = true,
 } = {}) {
-  // Remove existing modal if any
-  if (confirmationPending && confirmationPending.modal) {
-    document.body.removeChild(confirmationPending.modal);
-  }
-
-  // Check global allowlist - if user has "never ask again" for broad category, skip
-  const methodKey = Object.keys(arguments[0] || {}).find(k => k !== 'title' && k !== 'text') || 'unknown';
-  const methodType = typeof methodKey === 'string' ? methodKey : 'unknown';
-  const hasAllowlistEntry = globalAllowlist.has(methodType) || globalAllowlist.has('*');
-
-  // If allowlist skip is enabled and user has entry, skip confirmation
-  if (skipAllowed && hasAllowlistEntry) {
-    // Just call onConfirm directly without showing modal
-    if (onConfirm) {
-      // Need to determine params from context - simplified for now
-      onConfirm();
+  // Returns Promise<boolean>: true when the user confirms, false otherwise.
+  return new Promise((resolve) => {
+    // Remove existing modal if any
+    if (confirmationPending && confirmationPending.modal && confirmationPending.modal.parentNode) {
+      confirmationPending.modal.parentNode.removeChild(confirmationPending.modal);
     }
-    return;
-  }
 
-  // Create modal overlay
-  const modal = document.createElement('div');
-  modal.style.cssText = `
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 9999;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  `;
+    // Check global allowlist - if user has "never ask again" for this type, skip
+    if (skipAllowed && methodType &&
+        (globalAllowlist.has(methodType) || globalAllowlist.has('*'))) {
+      resolve(true);
+      return;
+    }
 
-  // Create modal panel
-  const panel = document.createElement('div');
-  panel.style.cssText = `
-    background: #fff;
-    border-radius: 12px;
-    padding: 24px 32px;
-    max-width: 480px;
-    width: 92%;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-    text-align: center;
-  `;
+    // Create modal overlay
+    const modal = document.createElement('div');
+    modal.style.cssText = `
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    `;
 
-  panel.innerHTML = `
-    <h3 style="margin: 0 0 16px; font-size: 18px; color: #1a1a1a;">${escapeHtml(title)}</h3>
-    <p style="margin: 0 0 24px; color: #555; font-size: 14px; line-height: 1.5;">${escapeHtml(text)}</p>
-    <div style="display: flex; gap: 16px; justify-content: center; margin-top: 8px;">
-      <button class="confirm-cancel" style="flex: 1; padding: 10px 20px; background: #f0f0f0; border: none; border-radius: 8px; cursor: pointer; font-size: 14px;">${cancelText}</button>
-      ${confirmText !== 'Skip' ? `<button class="confirm-confirm" style="flex: 1; padding: 10px 20px; background: #e60909; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px;">${confirmText}</button>` : ''}
-      ${confirmText === 'Skip' ? `<button class="confirm-skip" style="flex: 1; padding: 10px 20px; background: #888; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px;">Skip</button>` : ''}
-    </div>
-  `;
+    // Create modal panel
+    const panel = document.createElement('div');
+    panel.style.cssText = `
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px 32px;
+      max-width: 480px;
+      width: 92%;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+      text-align: center;
+    `;
 
-  modal.appendChild(panel);
-  document.body.appendChild(modal);
-  confirmationPending = { modal, onConfirm, onCancel };
+    panel.innerHTML = `
+      <h3 style="margin: 0 0 16px; font-size: 18px; color: #1a1a1a;">${escapeHtml(title)}</h3>
+      <p style="margin: 0 0 24px; color: #555; font-size: 14px; line-height: 1.5;">${escapeHtml(text)}</p>
+      <div style="display: flex; gap: 16px; justify-content: center; margin-top: 8px;">
+        <button class="confirm-cancel" style="flex: 1; padding: 10px 20px; background: #f0f0f0; border: none; border-radius: 8px; cursor: pointer; font-size: 14px;">${escapeHtml(cancelText)}</button>
+        <button class="confirm-confirm" style="flex: 1; padding: 10px 20px; background: #e60909; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 14px;">${escapeHtml(confirmText)}</button>
+      </div>
+      ${methodType ? `<label style="display:block; margin-top: 14px; font-size: 12px; color: #888;">
+        <input type="checkbox" class="confirm-allowlist" /> Don't ask again for "${escapeHtml(methodType)}" actions
+      </label>` : ''}
+    `;
 
-  // Auto-cancel timeout
-  if (timeoutMs) {
-    setTimeout(() => {
-      if (confirmationPending === modal) {
-        hideConfirmation(false);
+    modal.appendChild(panel);
+    document.body.appendChild(modal);
+
+    let settled = false;
+    const finish = (accepted) => {
+      if (settled) return;
+      settled = true;
+      if (modal.parentNode) modal.parentNode.removeChild(modal);
+      confirmationPending = null;
+      if (accepted) {
+        const allowBox = panel.querySelector('.confirm-allowlist');
+        if (allowBox && allowBox.checked && methodType) {
+          markConsentGiven(methodType);
+        }
       }
-    }, timeoutMs);
-  }
+      resolve(accepted);
+    };
 
-  // Cancel button
-  const btnCancel = panel.querySelector('.confirm-cancel');
-  btnCancel.addEventListener('click', () => {
-    hideConfirmation(false);
-    if (typeof onCancel === 'function') onCancel();
+    confirmationPending = { modal };
+
+    // Auto-cancel timeout
+    if (timeoutMs) {
+      setTimeout(() => finish(false), timeoutMs);
+    }
+
+    panel.querySelector('.confirm-cancel').addEventListener('click', () => finish(false));
+    panel.querySelector('.confirm-confirm').addEventListener('click', () => finish(true));
   });
-
-  // Confirm button
-  if (confirmText !== 'Skip') {
-    const btnConfirm = panel.querySelector('.confirm-confirm');
-    btnConfirm.addEventListener('click', () => {
-      hideConfirmation(true);
-      if (typeof onConfirm === 'function') onConfirm();
-    });
-  } else {
-    // Skip button
-    const btnSkip = panel.querySelector('.confirm-skip');
-    btnSkip.addEventListener('click', () => {
-      hideConfirmation(true);
-      if (typeof onConfirm === 'function') onConfirm();
-    });
-  }
-}
-
-/**
- * Hide the confirmation modal.
- * @param {boolean} accepted - true if user confirmed, false if cancelled/hidden
- */
-function hideConfirmation(accepted) {
-  if (confirmationPending && confirmationPending.modal) {
-    document.body.removeChild(confirmationPending.modal);
-  }
-  confirmationPending = null;
 }
 
 /**
@@ -221,41 +295,18 @@ function toggleConfirmation(methodType) {
  * Update the allowlist UI.
  */
 function updateAllowlistUI() {
-  const allowlistInfo = document.getElementById('allowlistInfo');
-  if (globalAllowlist.size > 0) {
-    allowlistInfo.innerHTML = `
-      <div style="margin: 16px 0; padding: 12px; background: #e6f7ff; border-radius: 8px; border-left: 4px solid #096dd9;">
-        <strong>Allowlist (${globalAllowlist.size} method types):</strong>
-        ${Array.from(globalAllowlist).map(m => `<span style="margin-right: 8px;">${m}</span>`).join(' ')}
-        <button class="small-btn" onclick="toggleConfirmation('*')">Remove all</button>
-      </div>`;
-  } else if (connectionStatus) {
-    allowlistInfo.innerHTML = `
-      <div style="margin: 16px 0; padding: 12px; background: #f0f0f0; border-radius: 8px;">
-        <small>No confirmations disabled. Click operation buttons to enable/disable per-type.</small>
-      </div>`;
-  }
+  renderAllowlistPanel();
 }
 
 /**
  * Initialize the allowlist UI after connection.
  */
 function initAllowlistUI() {
-  // Render initial state after connection
-  const allowlistContainer = document.getElementById('allowlistInfo');
-  if (globalAllowlist.size > 0) {
-    allowlistInfo.innerHTML = `
-      <div style="margin: 16px 0; padding: 12px; background: #e6f7ff; border-radius: 8px; border-left: 4px solid #096dd9;">
-        <strong>Allowlist (${globalAllowlist.size} method types):</strong>
-        ${Array.from(globalAllowlist).map(m => `<span style="margin-right: 8px;">${m}</span>`).join(' ')}
-        <button class="small-btn" onclick="toggleConfirmation('*')">Remove all</button>
-      </div>`;
-  } else if (connectionStatus) {
-    allowlistInfo.innerHTML = `
-      <div style="margin: 16px 0; padding: 12px; background: #f0f0f0; border-radius: 8px;">
-        <small>No confirmations disabled. Click operation buttons to enable/disable per-type.</small>
-      </div>`;
+  // Restore persisted consents from localStorage (with expiry)
+  for (const type of CONSENT_TYPES) {
+    hasGlobalConsent(type);
   }
+  renderAllowlistPanel();
 }
 
 // ============================================================
@@ -408,20 +459,13 @@ chatInput.addEventListener('keydown', (e) => {
 
 /** Click element — with confirmation and allowlist toggle */
 btnClick.addEventListener('click', async () => {
-  // Phase 2: Check allowlist before showing confirmation
-  if (globalAllowlist.has('click')) {
-    addMessage('Click action suppressed by allowlist.', 'system');
-    return;
-  }
-
-  addMessage('Click element — confirmation required.', 'system');
-
   try {
     const confirmed = await showConfirmation({
       title: 'Confirm Element Click',
       text: 'This will simulate a click on a DOM element. Proceed?',
       confirmText: 'Click',
       cancelText: 'Cancel',
+      methodType: 'click',
     });
 
     if (!confirmed) {
@@ -444,24 +488,17 @@ btnClick.addEventListener('click', async () => {
   } catch (err) {
     addMessage(`Click failed: ${err.message}`, 'error');
   }
-};
+});
 
 /** Type text — with confirmation and allowlist toggle */
 btnType.addEventListener('click', async () => {
-  // Phase 2: Check allowlist before showing confirmation
-  if (globalAllowlist.has('type')) {
-    addMessage('Type action suppressed by allowlist.', 'system');
-    return;
-  }
-
-  addMessage('Type text — confirmation required.', 'system');
-
   try {
     const confirmed = await showConfirmation({
       title: 'Confirm Text Input',
       text: 'This will type text into a focused DOM element. Proceed?',
       confirmText: 'Type',
       cancelText: 'Cancel',
+      methodType: 'type',
     });
 
     if (!confirmed) {
@@ -487,20 +524,13 @@ btnType.addEventListener('click', async () => {
 
 /** Go to URL — with confirmation and allowlist toggle */
 btnGo.addEventListener('click', async () => {
-  // Phase 2: Check allowlist before showing confirmation
-  if (globalAllowlist.has('navigate') || globalAllowlist.has('*')) {
-    addMessage('Navigation action suppressed by allowlist.', 'system');
-    return;
-  }
-
-  addMessage('Navigate — confirmation required.', 'system');
-
   try {
     const confirmed = await showConfirmation({
       title: 'Confirm Navigation',
       text: 'This will navigate the browser to a new URL. Proceed?',
       confirmText: 'Go',
       cancelText: 'Cancel',
+      methodType: 'navigate',
     });
 
     if (!confirmed) {
@@ -528,33 +558,128 @@ btnGo.addEventListener('click', async () => {
 // Phase 3: Allowlist Management UI
 // ============================================================
 
-/** Phase 3: Allowlist toggle button */
+/** Allowlist toggle button — opens/closes the consent panel */
 btnAllowlist.addEventListener('click', () => {
-  // Cycle through allowlist states: none -> click only -> all -> none
-  if (globalAllowlist.has('*')) {
-    globalAllowlist.clear();
-    addMessage('✅ Confirmations re-enabled for all actions', 'system');
-  } else if (globalAllowlist.has('click')) {
-    globalAllowlist.clear();
-    addMessage('✅ Confirmations re-enabled for all actions (was click-only)', 'system');
-  } else if (globalAllowlist.size > 0) {
-    // Add click to allowlist
-    globalAllowlist.add('click');
-    addMessage('✅ Confirmations disabled for click actions (1 year)', 'system');
-  } else {
-    // Add click to allowlist
-    globalAllowlist.add('click');
-    addMessage('✅ Confirmations disabled for click actions (1 year)', 'system');
+  const panel = document.getElementById('allowlistPanel');
+  if (panel) {
+    panel.classList.toggle('open');
+    renderAllowlistPanel();
   }
-  updateAllowlistUI();
 });
+
+const CONSENT_TYPES = ['click', 'type', 'navigate'];
+
+function renderAllowlistPanel() {
+  const info = document.getElementById('allowlistInfo');
+  if (!info) return;
+  info.innerHTML = '';
+  for (const type of CONSENT_TYPES) {
+    const row = document.createElement('div');
+    row.className = 'allowlist-item';
+    const label = document.createElement('span');
+    label.textContent = `${type}: ${globalAllowlist.has(type) ? 'no confirmation' : 'always confirm'}`;
+    const btn = document.createElement('button');
+    btn.textContent = globalAllowlist.has(type) ? 'Re-enable prompts' : 'Skip prompts';
+    btn.addEventListener('click', () => toggleConfirmation(type));
+    row.appendChild(label);
+    row.appendChild(btn);
+    info.appendChild(row);
+  }
+}
+
+/** Export the session audit log as a JSON download. */
+const btnExportAudit = document.getElementById('btnExportAudit');
+if (btnExportAudit) {
+  btnExportAudit.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), entries: auditLog }, null, 2)],
+      { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `zen-agentic-audit-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addMessage(`Audit log exported (${auditLog.length} entries).`, 'system');
+  });
+}
+
+// ============================================================
+// Tabs: Chat / Playground / Inspector
+// ============================================================
+
+const tabChat = document.getElementById('tabChat');
+const tabPlayground = document.getElementById('tabPlayground');
+const tabInspector = document.getElementById('tabInspector');
+const chatView = document.getElementById('chatView');
+const playgroundView = document.getElementById('playgroundView');
+const inspectorView = document.getElementById('inspectorView');
+
+let playgroundMounted = false;
+
+function activateTab(name) {
+  for (const [btn, view] of [[tabChat, chatView], [tabPlayground, playgroundView], [tabInspector, inspectorView]]) {
+    if (!btn || !view) continue;
+    const active = btn.id === `tab${name}`;
+    btn.classList.toggle('active', active);
+    view.classList.toggle('active', active);
+  }
+  if (name === 'Playground' && !playgroundMounted && window.MCPPlayground && playgroundView) {
+    try {
+      window.MCPPlayground.mount(playgroundView);
+      playgroundMounted = true;
+    } catch (err) {
+      console.warn('[Zen Agentic] Playground mount failed:', err);
+    }
+  }
+}
+
+if (tabChat) tabChat.addEventListener('click', () => activateTab('Chat'));
+if (tabPlayground) tabPlayground.addEventListener('click', () => activateTab('Playground'));
+if (tabInspector) tabInspector.addEventListener('click', () => activateTab('Inspector'));
+
+// Inspector tab: toggle the overlay in the active tab
+const btnToggleInspector = document.getElementById('btnToggleInspector');
+const inspectorStatus = document.getElementById('inspectorStatus');
+if (btnToggleInspector) {
+  btnToggleInspector.addEventListener('click', async () => {
+    try {
+      const resp = await sendToBackground('toggle_inspector');
+      if (inspectorStatus) {
+        inspectorStatus.style.display = 'block';
+        inspectorStatus.textContent = resp && resp.active
+          ? 'Inspector overlay ACTIVE on the page. Hover elements to see UIDs; click to inspect.'
+          : 'Inspector overlay deactivated.';
+      }
+    } catch (err) {
+      if (inspectorStatus) {
+        inspectorStatus.style.display = 'block';
+        inspectorStatus.textContent = `Inspector toggle failed: ${err.message} (is the content script loaded on this page?)`;
+      }
+    }
+  });
+}
 
 // ============================================================
 // Boot
 // ============================================================
 
-// Initialize allowlist UI after connection check
-setTimeout(initAllowlistUI, 500);
+// Restore persisted consents, then render UI
+initAllowlistUI();
+
+// Ask background for current connection state on load
+sendToBackground('ping')
+  .then((resp) => {
+    if (resp && resp.pong) updateConnectionStatus(!!resp.connected);
+  })
+  .catch(() => {});
+
+// React to connection notifications from background
+browser.runtime.onMessage.addListener((message) => {
+  if (!message || message.from !== 'background') return;
+  if (message.type === 'connection') {
+    updateConnectionStatus(message.status === 'connected');
+  }
+});
 
 setToolsEnabled(false);
 initConnection();

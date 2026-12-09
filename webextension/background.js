@@ -409,6 +409,23 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse(requests);
             break;
 
+        case 'toggle_inspector':
+        case 'activate_inspector':
+        case 'deactivate_inspector':
+        case 'get_inspector_state':
+            browser.tabs.query({ active: true, currentWindow: true })
+                .then((tabs) => {
+                    if (!tabs.length) {
+                        sendResponse({ error: 'No active tab' });
+                        return;
+                    }
+                    return browser.tabs.sendMessage(tabs[0].id, { action: message.action })
+                        .then((resp) => sendResponse(resp || { active: false }))
+                        .catch((error) => sendResponse({ error: error.message }));
+                })
+                .catch((error) => sendResponse({ error: error.message }));
+            return true;
+
         case 'start_observing':
             domObserver.start();
             sendResponse({ status: 'started' });

@@ -1,16 +1,26 @@
 # Quick Start Guide - Zen Agentic Extension
 
-## Installation (macOS)
+## Installation
+
+**macOS / Linux:**
 
 ```bash
-# Clone repository
 git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
-
-# Run installer
-chmod +x scripts/install-macos.sh
-./scripts/install-macos.sh
+chmod +x scripts/install.sh
+./scripts/install.sh --release
 ```
+
+**Windows (PowerShell):**
+
+```powershell
+git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
+cd Zen-Agentic-AI-Extension
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+```
+
+The installer builds the native host, registers the native messaging manifest,
+and runs the smoke test. See PROOF.md for verified evidence.
 
 ## Manual Setup
 

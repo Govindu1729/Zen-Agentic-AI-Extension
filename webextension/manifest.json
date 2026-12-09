@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Zen Agentic AI",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agentic AI integration for Zen Browser with MCP, screen capture, and local ML",
   "author": "Zen Agentic Team",
   "homepage_url": "https://github.com/Govindu1729/Zen-Agentic-AI-Extension",
@@ -35,7 +35,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["content.js", "src/inspector/element-inspector.js"],
       "run_at": "document_idle"
     }
   ],

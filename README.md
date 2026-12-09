@@ -100,17 +100,31 @@ Users can opt-out of future prompts for specific operation types via a global al
 - User consents are stored persistently
 - Optional audit trail for compliance
 
-## Installation (macOS)
+## Installation
+
+**Verified evidence that this builds and runs:** see [PROOF.md](PROOF.md).
+**Why these features / what competitors lack:** see [docs/COMPETITIVE_ANALYSIS.md](docs/COMPETITIVE_ANALYSIS.md).
+
+### macOS / Linux
 
 ```bash
-# Clone repository
 git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
-
-# Run installer
-chmod +x scripts/install-macos.sh
-./scripts/install-macos.sh
+chmod +x scripts/install.sh
+./scripts/install.sh --release
 ```
+
+### Windows
+
+```powershell
+git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
+cd Zen-Agentic-AI-Extension
+powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
+```
+
+Both installers: build the Rust native host, register the native messaging
+manifest for Zen/Firefox (user-level directories only — no admin rights
+needed), and run the smoke test (27 checks) automatically.
 
 ## Manual Setup
 
