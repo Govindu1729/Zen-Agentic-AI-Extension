@@ -7,7 +7,7 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 
 ## Phase 1: "Wow" Features (Weeks 1-2) — Ship Unique Value Immediately
 
-### 1.1 Visual Element Inspector Panel 🎯 **TOP PRIORITY**
+### 1.1 Visual Element Inspector Panel — **TOP PRIORITY**
 **Why devs love it:** Like Chrome DevTools Elements panel but AI-native — hover any element, get instant AI context (selector, computed styles, accessibility, network calls it triggers, related components).
 
 **Implementation:**
@@ -16,7 +16,7 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 - Click element → opens detail panel with MCP tool suggestions
 - One-click "Copy Selector", "Copy XPath", "Generate Playwright Code"
 
-### 1.2 Interactive MCP Playground 🎯 **TOP PRIORITY**
+### 1.2 Interactive MCP Playground — **TOP PRIORITY**
 **Why devs love it:** Test any MCP tool against the live page without writing code. See request/response JSON, iterate instantly.
 
 **Implementation:**
@@ -25,7 +25,7 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 - Run tool → see formatted result → copy as curl/JS/Python
 - Save favorite tool combos as "Recipes"
 
-### 1.3 AI Code Generation from DOM/Network 🎯
+### 1.3 AI Code Generation from DOM/Network
 **Why devs love it:** "Generate Playwright test for this checkout flow" → gets working code instantly.
 
 **Implementation:**
@@ -37,19 +37,19 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 
 ## Phase 2: Dev Workflow Integration (Weeks 3-4)
 
-### 2.1 Session Recording & Replay 📼
+### 2.1 Session Recording & Replay
 - Record: DOM mutations, network, console, user actions
 - Export: `.zen-session` file (portable, shareable)
 - Replay: Load in any Zen browser, step through with AI commentary
 - Team share: "Here's the bug reproduction session"
 
-### 2.2 VS Code / Cursor Extension Pairing 🔗
+### 2.2 VS Code / Cursor Extension Pairing
 - Install companion VS Code extension
 - Sync: Selected element in browser ↔️ highlighted in editor
 - "Open in Editor" from Inspector panel
 - AI context shared bidirectionally
 
-### 2.3 Automated Test Generation from Flows ✨
+### 2.3 Automated Test Generation from Flows
 - Record a user journey once
 - AI generalizes: parameterizes data, adds assertions, handles flakiness
 - Exports to project's test framework (detects from package.json)
@@ -58,18 +58,18 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 
 ## Phase 3: Community & Extensibility (Weeks 5-6)
 
-### 3.1 Community Tool Marketplace 🛒
+### 3.1 Community Tool Marketplace
 - MCP tools as installable packages (npm-style)
 - `zen-agentic add @community/github-pr-reviewer`
 - Ratings, reviews, download counts
 - Revenue share for authors (Agensi.io integration ready)
 
-### 3.2 Cross-Platform Screen Capture 🖥️
+### 3.2 Cross-Platform Screen Capture
 - Windows: DXGI Desktop Duplication
 - Linux: Wayland (PipeWire) + X11 fallback
 - Unified API — same MCP tool works everywhere
 
-### 3.3 Real-Time Collaboration 👥
+### 3.3 Real-Time Collaboration
 - Share live session via WebRTC
 - Multiple devs see same Inspector, same Playground
 - Cursor positions, selections synced
