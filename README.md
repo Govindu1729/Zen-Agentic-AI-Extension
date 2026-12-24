@@ -61,6 +61,9 @@ zen-agentic-extension/
 │   ├── install-windows.ps1
 │   ├── smoke_test.py     # 32-check end-to-end smoke test
 │   └── doctor.py         # 13-check self-diagnosis (platform, deps, native host, ML, extension)
+├── cli/                  # Token-efficient agent CLI (wraps the SDK)
+│   ├── zen.js            # zen ping|tools|schema|extract|links|search|store|ask|click|scroll
+│   └── test.js           # 14 CLI contract tests
 ├── .github/workflows/ci.yml  # CI: build+test+smoke on win/mac/linux + clippy + shellcheck
 ├── zen_agentic_native.json   # Native messaging manifest template (validated by smoke test)
 ├── skills/               # Agensi.io marketplace skill definitions
@@ -213,6 +216,7 @@ This is an architectural blueprint implementation. Contributions welcome for:
 ## Recent Improvements
 
 - **TypeScript SDK** (`sdk/`): Typed client for all 19 MCP tools over native-messaging framing, JSON-schema-to-TypeScript generator, CLI (`ping`/`tools`/`call`/`generate-types`), 9 tests against the live host, CI-integrated
+- **Agent CLI** (`cli/zen.js`): Token-efficient terminal wrapper for agents — compact output, on-demand schemas, 14 contract tests; paired with the `zen-browser-cli` skill (Playwright-MCP pattern)
 - **Ollama integration**: Optional local LLM planning for the agent task runner (falls back to keyword planning); see [docs/OLLAMA_INTEGRATION.md](docs/OLLAMA_INTEGRATION.md)
 - **Agent task runner**: Local task execution loop (observe → plan → execute with HITL → stream progress). No cloud LLM required — uses local intent detection + keyword planning (or Ollama when available). Step-by-step progress visible in sidebar.
 - **Content-script primitives**: `agent_observe`, `agent_click`, `agent_type`, `agent_scroll` for the task runner

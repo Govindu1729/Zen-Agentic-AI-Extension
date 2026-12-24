@@ -91,6 +91,9 @@ jobs:
           npx tsc -p tsconfig.json
           node test/run.js
 
+      - name: Build CLI and run CLI tests
+        run: node cli/test.js
+
   lint:
     name: Rust lint (clippy)
     runs-on: ubuntu-latest

@@ -7,8 +7,17 @@ This directory contains reusable skills for the Zen Agentic AI Extension, struct
 | Skill ID | Name | Category | Price |
 |---|---|---|---|
 | `zen-agentic-native-host` | Agentic Native Host | developer-tools | Free / $19 / $99 |
+| `zen-browser-cli` | Zen Browser CLI | developer-tools | Free |
 | (future) | Zen Browser Scheduler | productivity | TBD |
 | (future) | Auto-Code Review | developer-tools | TBD |
+
+### Token-efficient agent workflows
+
+`zen-browser-cli.md` is the Playwright-MCP-style pattern: instead of loading
+all 19 MCP tool schemas into an agent's context, agents use the `zen` CLI
+(`cli/zen.js`) — short commands, compact truncated output, on-demand schemas
+via `zen schema <tool>`. Build the CLI deps once (`cd sdk && npm install &&
+npx tsc -p tsconfig.json`), then point your agent at the skill file.
 
 ## How to Publish a Skill to Agensi.io
 

@@ -124,7 +124,7 @@ const testCode = await agent.generateTest('playwright', userActions);
 5. ✅ **Ollama integration** — Local LLM planning (fallback to keyword-based)
 6. ✅ **MCP client integration docs** — One config block for Claude Desktop, Cursor, VS Code, etc.
 7. ✅ **TypeScript SDK** — `sdk/` package: typed client, transport, schema-to-TS generator, CLI, 9 tests, CI-integrated
-8. ⏳ **CLI wrapper for skills** — Token-efficient workflow (Playwright MCP insight)
+8. ✅ **CLI wrapper for skills** — `cli/zen.js` (14 contract tests) + `skills/zen-browser-cli.md` skill doc
 9. ⏳ **npm publish** — `@zen-agentic/sdk` to npm registry (needs org name + auth)
 
 ---
