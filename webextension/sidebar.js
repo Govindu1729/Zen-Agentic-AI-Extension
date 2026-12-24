@@ -458,7 +458,7 @@ async function handleSubmit() {
 }
 
 // Agent task progress handler — listens for step events from background
-browser.runtime.onMessage.addListener((message) => {
+browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.from !== 'background') return;
 
   switch (message.type) {
@@ -473,8 +473,51 @@ browser.runtime.onMessage.addListener((message) => {
     case 'agent_error':
       handleAgentError(message.error);
       break;
+
+    case 'agent_confirm_request':
+      // Destructive action requires user confirmation
+      handleAgentConfirmRequest(message.step).then((confirmed) => {
+        sendResponse({ confirmed });
+      });
+      return true; // Keep channel open for async response
   }
 });
+
+/**
+ * Show confirmation modal for an agent task step.
+ * @param {object} step - { action, description, params }
+ * @returns {Promise<boolean>} - true if user confirmed
+ */
+async function handleAgentConfirmRequest(step) {
+  const { action, description, params } = step;
+
+  // Map action to user-friendly title and method type for allowlist
+  const actionMap = {
+    agent_click: { title: 'Confirm Element Click', methodType: 'click' },
+    agent_type: { title: 'Confirm Text Input', methodType: 'type' },
+    agent_navigate: { title: 'Confirm Navigation', methodType: 'navigate' },
+    form_filling: { title: 'Confirm Form Fill', methodType: 'form' },
+  };
+
+  const { title, methodType } = actionMap[action] || { title: 'Confirm Action', methodType: action };
+
+  // Build detailed text from params
+  let detailText = description || `Perform ${action}`;
+  if (params.text) detailText += `: "${params.text}"`;
+  if (params.url) detailText += ` to ${params.url}`;
+  if (params.field) detailText += ` in field "${params.field}"`;
+
+  const confirmed = await showConfirmation({
+    title,
+    text: detailText,
+    confirmText: 'Proceed',
+    cancelText: 'Skip',
+    methodType,
+    timeoutMs: 60000, // 1 minute timeout for agent tasks
+  });
+
+  return confirmed;
+}
 
 /** Render a single step from the agent task runner */
 function handleAgentStep(step) {

@@ -9,7 +9,7 @@ This project bridges Zen Browser (Firefox fork) with local AI agents through a m
 - **WebExtension**: Vanilla-JS sidebar UI (chat, MCP Playground, element inspector) using the Firefox WebExtensions API
 - **Native Host**: Rust binary handling IPC, screen capture, and the MCP server
 - **ML Backend**: Python subprocess (stdlib-only) for NLP, embeddings, and Agentic RAG
-- **MCP Integration**: 19 standardised tools for Claude Desktop, Cursor, and other MCP clients
+- **MCP Integration**: 19 standardised tools for Claude Desktop, Cursor, VS Code, Copilot, and other MCP clients (see [docs/MCP_CLIENT_INTEGRATION.md](docs/MCP_CLIENT_INTEGRATION.md) for setup)
 
 ## Project Structure
 
@@ -42,7 +42,8 @@ zen-agentic-extension/
 │   ├── ARCHITECTURE.md
 │   ├── setup-guide.md
 │   ├── COMPETITIVE_ANALYSIS.md
-│   └── TROUBLESHOOTING.md
+│   ├── TROUBLESHOOTING.md
+│   └── MCP_CLIENT_INTEGRATION.md
 ├── scripts/              # Build, install & verification
 │   ├── build-native.sh
 │   ├── install.sh        # macOS + Linux installer

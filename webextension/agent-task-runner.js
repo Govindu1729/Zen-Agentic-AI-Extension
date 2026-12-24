@@ -265,13 +265,29 @@ function isDestructiveAction(action) {
 
 /**
  * Request user confirmation for a destructive action.
- * Sends a message to the sidebar and waits for response.
+ * Sends a message to the sidebar, which shows the confirmation modal
+ * and responds with the user's choice.
  */
 async function requestUserConfirmation(step) {
-    // Send confirmation request to sidebar
-    // For now, auto-confirm (sidebar will implement the modal later)
-    // TODO: wire to sidebar confirmation UI
-    return true;
+    // Send confirmation request to sidebar and wait for response
+    try {
+        const response = await browser.runtime.sendMessage({
+            from: 'background',
+            type: 'agent_confirm_request',
+            step: {
+                action: step.action,
+                description: step.description,
+                params: step.params,
+            },
+        });
+
+        // Sidebar responds with { confirmed: boolean }
+        return response?.confirmed === true;
+    } catch (error) {
+        // If sidebar is not open or doesn't respond, deny by default (fail-safe)
+        console.warn('[Zen Agentic] Confirmation request failed:', error);
+        return false;
+    }
 }
 
 /**
