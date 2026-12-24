@@ -43,7 +43,8 @@ zen-agentic-extension/
 │   ├── setup-guide.md
 │   ├── COMPETITIVE_ANALYSIS.md
 │   ├── TROUBLESHOOTING.md
-│   └── MCP_CLIENT_INTEGRATION.md
+│   ├── MCP_CLIENT_INTEGRATION.md
+│   └── OLLAMA_INTEGRATION.md
 ├── scripts/              # Build, install & verification
 │   ├── build-native.sh
 │   ├── install.sh        # macOS + Linux installer

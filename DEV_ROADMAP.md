@@ -121,9 +121,10 @@ const testCode = await agent.generateTest('playwright', userActions);
 2. ✅ **MCP Playground** — Sidebar tab with tool runner
 3. ✅ **Agent task runner** — Local task execution loop (observe → plan → execute with HITL), step-streaming progress in sidebar
 4. ✅ **Self-diagnosis** — `scripts/doctor.py` (13 checks, all 3 OSes)
-5. ⏳ **TypeScript SDK** — Extract types from MCP schemas, publish to npm
-6. ⏳ **MCP client integration docs** — One config block for Claude Desktop, Cursor, VS Code, etc.
-7. ⏳ **CLI wrapper for skills** — Token-efficient workflow (Playwright MCP insight)
+5. ✅ **Ollama integration** — Local LLM planning (fallback to keyword-based)
+6. ✅ **MCP client integration docs** — One config block for Claude Desktop, Cursor, VS Code, etc.
+7. ⏳ **TypeScript SDK** — Extract types from MCP schemas, publish to npm
+8. ⏳ **CLI wrapper for skills** — Token-efficient workflow (Playwright MCP insight)
 
 ---
 

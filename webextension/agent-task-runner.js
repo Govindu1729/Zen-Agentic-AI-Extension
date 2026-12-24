@@ -142,9 +142,102 @@ async function observePage(signal) {
 
 /**
  * Plan task execution based on description and page state.
- * Uses local NLP (intent detection) + keyword matching.
+ * Tries Ollama (local LLM) first, falls back to keyword-based planning.
  */
 async function planTask(taskDescription, observation, signal) {
+    // Try Ollama first if available
+    let ollamaPlan = null;
+    try {
+        ollamaPlan = await planWithOllama(taskDescription, observation, signal);
+    } catch (error) {
+        console.log('[Zen Agentic] Ollama planning unavailable, using keyword fallback:', error.message);
+    }
+
+    if (ollamaPlan && signal.aborted === false) {
+        return ollamaPlan;
+    }
+
+    // Fallback: keyword-based planning
+    return planWithKeywords(taskDescription, observation, signal);
+}
+
+/**
+ * Plan using Ollama local LLM (if installed and running).
+ * Expects Ollama at http://localhost:11434 with a model like "llama3.2" or "mistral".
+ */
+async function planWithOllama(taskDescription, observation, signal) {
+    const ollamaUrl = 'http://localhost:11434/api/generate';
+    
+    // Build prompt for task planning
+    const prompt = `You are a browser automation planner. Given a task and page state, output a JSON array of steps.
+
+Available actions:
+- extract_page_content: { include_nlp: true, max_length: 500 }
+- agent_click: { text: "element text or selector" }
+- agent_type: { text: "value", field: "field name/placeholder" }
+- agent_scroll: { direction: "up|down", amount: 1 }
+- agent_navigate: { url: "https://..." }
+
+Task: ${taskDescription}
+
+Page state:
+- URL: ${observation.url}
+- Title: ${observation.title}
+- Interactive elements: ${observation.elementCount}
+
+Output ONLY a JSON array like:
+[
+  {"action": "extract_page_content", "params": {"include_nlp": true}, "description": "Summarize page"}
+]
+
+If the task cannot be done with available actions, output an empty array: []`;
+
+    const response = await fetch(ollamaUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            model: 'llama3.2',  // Or any installed model
+            prompt,
+            stream: false,
+        }),
+        signal,
+    });
+
+    if (!response.ok) {
+        throw new Error(`Ollama returned ${response.status}`);
+    }
+
+    const data = await response.json();
+    const text = data.response?.trim() || '';
+    
+    // Extract JSON array from response
+    const jsonMatch = text.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) {
+        throw new Error('No JSON array in Ollama response');
+    }
+    
+    const steps = JSON.parse(jsonMatch[0]);
+    
+    // Validate steps
+    if (!Array.isArray(steps) || steps.length === 0) {
+        throw new Error('Ollama returned empty or invalid steps');
+    }
+    
+    return {
+        planner: 'ollama',
+        steps: steps.map((s) => ({
+            action: s.action,
+            params: s.params || {},
+            description: s.description || s.action,
+        })),
+        estimatedDuration: steps.length * 1000,
+    };
+}
+
+/**
+ * Fallback planner using keyword matching.
+ */
+async function planWithKeywords(taskDescription, observation, signal) {
     // Send to native host for intent detection
     const intentResponse = await browser.runtime.sendMessage({
         action: 'send_to_native',
@@ -249,6 +342,7 @@ async function planTask(taskDescription, observation, signal) {
     }
 
     return {
+        planner: 'keyword',
         intent,
         steps,
         estimatedDuration: steps.length * 1000,  // Rough estimate
