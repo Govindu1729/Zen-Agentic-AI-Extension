@@ -23,7 +23,8 @@ zen-agentic-extension/
 │   │   ├── ml_bridge.rs  # Async Rust <-> Python IPC for the ML backend
 │   │   ├── screen_capture_kit.rs  # Cross-platform screen capture (macOS/CoreGraphics; Windows/Linux stubs)
 │   │   └── webdriver_bidi.rs      # WebDriver BiDi integration
-│   └── Cargo.toml
+│   ├── Cargo.toml
+│   └── Cargo.lock
 ├── webextension/         # Firefox WebExtension (MV2)
 │   ├── src/
 │   │   ├── playground/mcp-playground.js   # Interactive MCP tool playground
@@ -31,6 +32,7 @@ zen-agentic-extension/
 │   ├── background.js     # Native messaging, DOM observer, network monitor
 │   ├── content.js        # Page text extraction, DOM snapshots, page actions
 │   ├── sidebar.html/js   # Sidebar UI (chat, tools, consent flows)
+│   ├── icons/            # Toolbar and sidebar icons (the only icon set)
 │   ├── manifest.json
 │   └── package.json
 ├── ml-backend/           # Python ML pipeline (stdlib-only, no cloud)
@@ -41,12 +43,17 @@ zen-agentic-extension/
 │   ├── setup-guide.md
 │   ├── COMPETITIVE_ANALYSIS.md
 │   └── TROUBLESHOOTING.md
-└── scripts/              # Build, install & verification
-    ├── build-native.sh
-    ├── install.sh        # macOS + Linux installer
-    ├── install-macos.sh
-    ├── install-windows.ps1
-    └── smoke_test.py     # 31-check end-to-end smoke test
+├── scripts/              # Build, install & verification
+│   ├── build-native.sh
+│   ├── install.sh        # macOS + Linux installer
+│   ├── install-macos.sh
+│   ├── install-windows.ps1
+│   └── smoke_test.py     # 31-check end-to-end smoke test
+├── .github/workflows/ci.yml  # CI: build+test+smoke on win/mac/linux + clippy + shellcheck
+├── zen_agentic_native.json   # Native messaging manifest template (validated by smoke test)
+├── skills/               # Agensi.io marketplace skill definitions
+├── PROOF.md              # Verified build/test/install evidence
+└── DEV_ROADMAP.md        # Product roadmap
 ```
 
 ## Platform Support
@@ -168,10 +175,11 @@ Create `~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_nativ
 ## Next Steps
 
 1. **Make extension permanent**: `npx web-ext sign` (requires Mozilla developer account)
-2. **Add cross-platform screen capture**: Implement DXGI (Windows) and X11/Wayland (Linux)
-3. **Add ML features**: Intent detection, tool-use suggestions, context-aware prompting
-4. **Security hardening**: Human-in-the-loop confirmation flows (implemented in this release)
-5. **Add MCP tool catalog**: Standardised tools for Claude Desktop, Cursor, and other AI clients
+2. **Cross-platform screen capture**: implement DXGI (Windows) and X11/Wayland (Linux) — macOS CoreGraphics works today
+3. **ML upgrades**: swap heuristic NLP for local sentence-transformers embeddings (see DEV_ROADMAP.md)
+4. **Manifest V3 migration**: track Gecko's MV3 timeline and plan the port
+
+Done in this release: human-in-the-loop confirmation flows, 19-tool MCP catalog wired to the live RAG backend, cross-OS installers, CI matrix, and a 31-check smoke test.
 
 ## License
 

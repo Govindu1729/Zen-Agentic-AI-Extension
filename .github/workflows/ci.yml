@@ -87,8 +87,7 @@ jobs:
           workspaces: native-host
       - name: Clippy
         working-directory: native-host
-        run: cargo clippy --release -- -D warnings 2>&1 | tail -20
-        continue-on-error: true  # advisory until warnings are fully cleaned
+        run: cargo clippy --release --locked -- -D warnings
 
   shellcheck:
     name: Shell script lint

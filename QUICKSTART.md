@@ -62,14 +62,19 @@ echo '{"id":"test1","method":"ping","params":{}}' | native-host/target/release/z
 ### Test ML Backend
 ```bash
 cd ml-backend
-python3 nlp_processor.py
+python3 nlp_processor.py --selftest   # prints SELFTEST OK
+```
+
+### Run the full smoke test
+```bash
+python3 scripts/smoke_test.py         # 31/31 checks expected
 ```
 
 ## Next Steps
 
 1. **Make extension permanent**: `npx web-ext sign` (requires Mozilla developer account)
-2. **Add screen capture**: Implement in `native-host/src/screen_capture_kit.rs`
-3. **Add ML features**: Install NLTK with `pip install nltk`
+2. **Cross-platform screen capture**: Windows (DXGI) and Linux (X11/Wayland) are still stubs
+3. **Upgrade ML**: local sentence-transformers embeddings (see DEV_ROADMAP.md)
 
 ## Architecture
 
@@ -78,3 +83,5 @@ native-host/     # Rust binary: native messaging, screen capture, MCP
 webextension/    # Firefox WebExtension: UI, background scripts
 ml-backend/      # Python: NLP, sentiment, entities, RAG
 ```
+
+Hit a problem? See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).

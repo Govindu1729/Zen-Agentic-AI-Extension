@@ -86,19 +86,21 @@ The native host needs screen recording permission:
 3. Click "Load Temporary Add-on"
 4. Select the `manifest.json` file in `zen-agentic-extension/webextension/`
 
-**Note**: Temporary add-ons are unloaded when browser closes. For permanent installation, use `web-ext`:
+**Note**: Temporary add-ons are unloaded when browser closes. For permanent installation, sign with `web-ext`:
 
 ```bash
 cd zen-agentic-extension/webextension
-npm install
-npx web-ext sign --api-key YOUR_API_KEY --api-secret YOUR_SECRET
+npm install   # installs web-ext
+npx web-ext sign --channel=unlisted
 ```
+
+(requires a Mozilla addons.org API key — see https://addons-server.readthedocs.io/)
 
 ### Step 5: Test Connection
 
-1. Open Zen Browser sidebar (click extension icon)
-2. Click "Connect" button
-3. You should see "Connected to native host" message
+1. Open Zen Browser sidebar (click the extension icon)
+2. The sidebar connects to the native host automatically
+3. The status indicator next to the header should turn green ("Connected")
 
 ## Testing Individual Components
 
@@ -151,14 +153,11 @@ Expected output:
 ## Next Steps (Future Phases)
 
 ### Phase 2: Visual Context Engine
-- Implement ScreenCaptureKit integration in `src/screencapture/mod.rs`
-- Add frame streaming to sidebar UI
-- Implement hardware-accelerated encoding
+- Wire frame streaming from the working macOS capture into the sidebar UI
+- Implement Windows DXGI and Linux X11/Wayland capture (currently stubs)
 
-### Phase 3: MCP & WebDriver Integration
-- Complete Marionette protocol implementation
-- Add DOM element UID mapping
-- Implement click/type automation
+### Phase 3: WebDriver BiDi Completion
+- Complete the Marionette/BiDi integration in `src/webdriver_bidi.rs`
 
 ### Phase 4: Full ML Integration
 - Install spaCy: `pip install spacy && python -m spacy download en_core_web_sm`
@@ -172,16 +171,21 @@ zen-agentic-extension/
 ├── native-host/           # Rust binary
 │   ├── Cargo.toml
 │   └── src/
-│       ├── main.rs        # Entry point
-│       ├── ipc.rs         # Message protocol
-│       ├── mcp/           # MCP server
-│       ├── screencapture/ # Screen capture
-│       └── webdriver/     # DOM automation
+│       ├── main.rs                # Entry point & message loop
+│       ├── ipc.rs                 # Message protocol
+│       ├── mcp_server.rs          # MCP server (19 tools)
+│       ├── ml_bridge.rs           # ML backend IPC
+│       ├── screen_capture_kit.rs  # Screen capture (macOS; Win/Linux stubs)
+│       └── webdriver_bidi.rs      # DOM automation
 ├── webextension/          # Browser extension
 │   ├── manifest.json
 │   ├── background.js
-│   ├── sidebar.js
-│   └── sidebar.html
+│   ├── content.js
+│   ├── sidebar.js / sidebar.html
+│   ├── icons/
+│   └── src/
+│       ├── playground/mcp-playground.js
+│       └── inspector/element-inspector.js
 ├── ml-backend/            # Python ML
 │   ├── nlp_processor.py
 │   └── requirements.txt

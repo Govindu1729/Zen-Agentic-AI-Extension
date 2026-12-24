@@ -226,9 +226,6 @@ def check_manifest() -> None:
     record("manifest.json valid JSON", True)
 
     missing = []
-    for key in ("icons", "content_scripts", "background"):
-        pass
-
     for size, rel in (manifest.get("icons") or {}).items():
         if not (WEBEXT / rel).exists():
             missing.append(rel)
