@@ -84,6 +84,13 @@ jobs:
           python3 -c "import json; json.load(open('zen_agentic_native.json'))"
           echo "Manifests are valid JSON."
 
+      - name: Build and test TypeScript SDK
+        working-directory: sdk
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc -p tsconfig.json
+          node test/run.js
+
   lint:
     name: Rust lint (clippy)
     runs-on: ubuntu-latest

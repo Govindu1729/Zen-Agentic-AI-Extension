@@ -1,0 +1,41 @@
+{
+  "name": "@zen-agentic/sdk",
+  "version": "0.2.0",
+  "description": "TypeScript SDK for the Zen Agentic Extension native host — typed MCP client over native messaging framing",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "zen-agentic-sdk": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "test": "node --test dist/../test/*.test.js 2>/dev/null || node test/run.js"
+  },
+  "keywords": [
+    "zen-browser",
+    "webextension",
+    "mcp",
+    "model-context-protocol",
+    "native-messaging",
+    "browser-automation"
+  ],
+  "author": "Zen Agentic Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git",
+    "directory": "sdk"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^20.0.0"
+  }
+}

@@ -38,6 +38,15 @@ zen-agentic-extension/
 ├── ml-backend/           # Python ML pipeline (stdlib-only, no cloud)
 │   ├── nlp_processor.py  # Sentiment, entities, keywords, embeddings, RAG store/query
 │   └── requirements.txt
+├── sdk/                  # TypeScript SDK (@zen-agentic/sdk)
+│   ├── src/
+│   │   ├── client.ts     # Typed ZenAgenticClient (all 19 tools)
+│   │   ├── transport.ts  # Native-messaging framing (4-byte LE length + JSON)
+│   │   ├── types.ts      # IPC + MCP type definitions
+│   │   ├── generate-types.ts  # JSON schema -> TypeScript generator
+│   │   └── cli.ts        # zen-agentic-sdk CLI (ping/tools/call/generate-types)
+│   ├── test/run.js       # 9 tests against the live native host
+│   └── package.json
 ├── docs/                 # Documentation
 │   ├── ARCHITECTURE.md
 │   ├── setup-guide.md
@@ -203,7 +212,9 @@ This is an architectural blueprint implementation. Contributions welcome for:
 
 ## Recent Improvements
 
-- **Agent task runner**: Local task execution loop (observe → plan → execute with HITL → stream progress). No cloud LLM required — uses local intent detection + keyword planning. Step-by-step progress visible in sidebar.
+- **TypeScript SDK** (`sdk/`): Typed client for all 19 MCP tools over native-messaging framing, JSON-schema-to-TypeScript generator, CLI (`ping`/`tools`/`call`/`generate-types`), 9 tests against the live host, CI-integrated
+- **Ollama integration**: Optional local LLM planning for the agent task runner (falls back to keyword planning); see [docs/OLLAMA_INTEGRATION.md](docs/OLLAMA_INTEGRATION.md)
+- **Agent task runner**: Local task execution loop (observe → plan → execute with HITL → stream progress). No cloud LLM required — uses local intent detection + keyword planning (or Ollama when available). Step-by-step progress visible in sidebar.
 - **Content-script primitives**: `agent_observe`, `agent_click`, `agent_type`, `agent_scroll` for the task runner
 - **Cross-platform screen capture**: macOS CoreGraphics working; Windows/DXGI and Linux/X11-Wayland stubs with consistent API surface
 - **ML backend enhancement**: Intent detection, improved entity extraction, keyword caching, RAG store/query
