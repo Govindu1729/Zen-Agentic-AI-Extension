@@ -117,10 +117,13 @@ const testCode = await agent.generateTest('playwright', userActions);
 
 ## Immediate Next Steps (This Week)
 
-1. ✅ **Visual Element Inspector** — Start with content script overlay + sidebar panel
-2. ✅ **MCP Playground** — New sidebar tab with tool runner
-3. ✅ **TypeScript SDK** — Extract types from MCP schemas, publish to npm
-4. ✅ **Cross-platform screen capture stubs** — Windows/Linux implementations
+1. ✅ **Visual Element Inspector** — Content script overlay + sidebar panel
+2. ✅ **MCP Playground** — Sidebar tab with tool runner
+3. ✅ **Agent task runner** — Local task execution loop (observe → plan → execute with HITL), step-streaming progress in sidebar
+4. ✅ **Self-diagnosis** — `scripts/doctor.py` (13 checks, all 3 OSes)
+5. ⏳ **TypeScript SDK** — Extract types from MCP schemas, publish to npm
+6. ⏳ **MCP client integration docs** — One config block for Claude Desktop, Cursor, VS Code, etc.
+7. ⏳ **CLI wrapper for skills** — Token-efficient workflow (Playwright MCP insight)
 
 ---
 

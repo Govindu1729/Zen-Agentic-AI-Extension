@@ -28,7 +28,7 @@
   ],
 
   "background": {
-    "scripts": ["background.js"],
+    "scripts": ["agent-task-runner.js", "background.js"],
     "persistent": true
   },
 

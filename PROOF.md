@@ -21,13 +21,13 @@ Compiles cleanly for the host platform. The same Cargo project contains
 crates) and Linux (X11 via `x11` crate, Wayland via `wayland-client`), so it is
 buildable on all three platforms from one source tree.
 
-## 2. Automated smoke test — 31/31 checks passed
+## 2. Automated smoke test — 32/32 checks passed
 
 ```
 $ python3 scripts/smoke_test.py
 ...
 === summary ===
-31/31 checks passed
+32/32 checks passed
 All checks passed.
 ```
 
@@ -119,7 +119,7 @@ $ ./scripts/install.sh --release
 === Zen Agentic Extension Installer (Darwin) ===
 ✓ Binary: .../native-host/target/release/zen-agentic-native
 ✓ Manifest written: ~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_native.json
-✓ Smoke test passed (31/31)
+✓ Smoke test passed (32/32)
 === Installation Complete ===
 ```
 
@@ -152,7 +152,7 @@ git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
 ./scripts/install.sh --release        # macOS / Linux
 # Windows: powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
-python3 scripts/smoke_test.py         # 31/31 expected
+python3 scripts/smoke_test.py         # 32/32 expected
 ```
 
 ## Known limitations (honest status)

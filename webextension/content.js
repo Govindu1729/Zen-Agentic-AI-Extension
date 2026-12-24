@@ -137,6 +137,27 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 .catch((error) => sendResponse({ error: error.message }));
             break;
 
+        // -- Agent-loop primitives (used by the background task runner) ----
+        case 'agent_observe':
+            sendResponse(agentObserve());
+            break;
+
+        case 'agent_click':
+            handleAgentClick(message)
+                .then((result) => sendResponse(result))
+                .catch((error) => sendResponse({ error: error.message }));
+            break;
+
+        case 'agent_type':
+            handleAgentType(message)
+                .then((result) => sendResponse(result))
+                .catch((error) => sendResponse({ error: error.message }));
+            break;
+
+        case 'agent_scroll':
+            sendResponse(handleAgentScroll(message.direction, message.amount));
+            break;
+
         default:
             sendResponse({ error: 'Unknown action' });
     }
@@ -241,6 +262,131 @@ async function handlePageNavigate(url) {
     }
     window.location.href = parsed.href;
     return { navigating: true, url: parsed.href };
+}
+
+// ============================================================
+// Agent-loop primitives
+// ============================================================
+
+/**
+ * Compact page observation for agent planning: page identity, condensed
+ * text, and interactive elements capped to keep messages small.
+ */
+function agentObserve() {
+    const elements = getInteractiveElements()
+        .filter((el) => el.visible)
+        .slice(0, 60)
+        .map((el) => ({
+            uid: el.uid,
+            tag: el.tagName,
+            text: el.text,
+            type: el.type || null,
+        }));
+    const text = extractPageText().slice(0, 3000);
+    return {
+        url: window.location.href,
+        title: document.title,
+        text,
+        elements,
+        elementCount: elements.length,
+    };
+}
+
+/**
+ * Resolve an element for the agent loop. Accepts the UID produced by
+ * generateElementUID (selector-compatible) or a plain CSS selector.
+ */
+function resolveAgentElement(uidOrSelector) {
+    if (!uidOrSelector) return null;
+    const el = resolveElement(String(uidOrSelector));
+    if (el) return el;
+    // Last resort: match by visible text (case-insensitive, trimmed).
+    const needle = String(uidOrSelector).trim().toLowerCase();
+    if (!needle) return null;
+    const candidates = document.querySelectorAll(
+        'a, button, input[type="submit"], input[type="button"], [role="button"], [role="link"], [role="tab"], label, summary'
+    );
+    for (const cand of candidates) {
+        const label = (cand.textContent || '').trim().toLowerCase();
+        if (label && label.includes(needle)) return cand;
+    }
+    return null;
+}
+
+/** Click by UID/selector/text. Returns what was actually clicked. */
+async function handleAgentClick(message) {
+    const el = resolveAgentElement(message.uid || message.selector || message.text);
+    if (!el) {
+        return { error: `No clickable element matched: ${message.uid || message.selector || message.text}` };
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'auto' });
+    if (typeof el.click === 'function') {
+        el.click();
+    } else {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+    }
+    return {
+        clicked: true,
+        matched: (message.uid || message.selector || message.text || '').slice(0, 80),
+        tagName: el.tagName.toLowerCase(),
+        text: (el.textContent || '').trim().slice(0, 100),
+    };
+}
+
+/**
+ * Type into an input. Resolution order: explicit uid/selector, then the
+ * first visible field whose placeholder/label/name contains `field`,
+ * then the focused element.
+ */
+async function handleAgentType(message) {
+    const text = String(message.text ?? '');
+    let el = null;
+
+    if (message.uid || message.selector) {
+        el = resolveAgentElement(message.uid || message.selector);
+    }
+
+    if (!el && message.field) {
+        const needle = String(message.field).trim().toLowerCase();
+        const fields = document.querySelectorAll('input, textarea, [contenteditable="true"]');
+        for (const cand of fields) {
+            if (!isElementVisible(cand)) continue;
+            const placeholder = (cand.getAttribute('placeholder') || '').toLowerCase();
+            const name = (cand.getAttribute('name') || '').toLowerCase();
+            const aria = (cand.getAttribute('aria-label') || '').toLowerCase();
+            let labelText = '';
+            if (cand.id) {
+                const lab = document.querySelector(`label[for="${CSS.escape(cand.id)}"]`);
+                if (lab) labelText = (lab.textContent || '').toLowerCase();
+            }
+            if ([placeholder, name, aria, labelText].some((s) => s && s.includes(needle))) {
+                el = cand;
+                break;
+            }
+        }
+    }
+
+    if (!el) {
+        el = document.activeElement;
+        if (!el || el === document.body) el = null;
+    }
+
+    if (!el) {
+        return { error: message.field
+            ? `No visible input field matches "${message.field}".`
+            : 'No input field targeted and nothing focused.' };
+    }
+
+    // Reuse the validated typing implementation.
+    return handlePageType(text, el === document.activeElement && !message.uid && !message.selector ? null : (message.uid || message.selector || null));
+}
+
+/** Scroll the page by a fraction of the viewport. */
+function handleAgentScroll(direction, amount) {
+    const delta = (Number(amount) || 1) * window.innerHeight * 0.8;
+    const up = direction === 'up' || direction === 'top';
+    window.scrollBy({ top: up ? -delta : delta, behavior: 'smooth' });
+    return { scrolled: direction || 'down', amount: Number(amount) || 1 };
 }
 
 // Notify background script that content script is ready

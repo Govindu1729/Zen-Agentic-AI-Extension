@@ -57,12 +57,22 @@ jobs:
         shell: pwsh
         run: python scripts/smoke_test.py
 
+      - name: Run self-diagnosis (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: python3 scripts/doctor.py || true  # advisory: native host may not be built in this job's CWD
+
+      - name: Run self-diagnosis (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python scripts/doctor.py || true
+
       - name: Verify extension JS parses
         shell: bash
         run: |
           node --check webextension/background.js
           node --check webextension/sidebar.js
           node --check webextension/content.js
+          node --check webextension/agent-task-runner.js
           node --check webextension/src/playground/mcp-playground.js
           node --check webextension/src/inspector/element-inspector.js
           echo "All extension JS files parse cleanly."

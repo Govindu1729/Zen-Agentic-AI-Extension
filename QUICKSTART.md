@@ -67,7 +67,7 @@ python3 nlp_processor.py --selftest   # prints SELFTEST OK
 
 ### Run the full smoke test
 ```bash
-python3 scripts/smoke_test.py         # 31/31 checks expected
+python3 scripts/smoke_test.py         # 32/32 checks expected
 ```
 
 ## Next Steps

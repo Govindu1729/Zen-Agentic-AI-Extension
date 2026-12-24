@@ -6,7 +6,11 @@
  * - DOM observation and mutation tracking
  * - Message routing between sidebar and native host
  * - Network request monitoring
+ * - Agent task execution loop (local, no cloud LLM)
  */
+
+// Import agent task runner (must be loaded before this script in manifest)
+// The agent-task-runner.js file defines runAgentTask and abortAgentTask globally
 
 // Native messaging port
 let nativePort = null;
@@ -468,6 +472,57 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             domObserver.stop();
             sendResponse({ status: 'stopped' });
             break;
+
+        // -- Agent task execution (local, step-streaming) -------------------
+        case 'run_agent_task': {
+            const { task, options } = message;
+            if (!task) {
+                sendResponse({ error: 'Missing task description' });
+                break;
+            }
+
+            // Stream progress to sidebar
+            const progressHandler = (step) => {
+                notifySidebar({
+                    type: 'agent_step',
+                    taskId: message.taskId,
+                    step,
+                });
+            };
+
+            const doneHandler = (result) => {
+                notifySidebar({
+                    type: 'agent_done',
+                    taskId: message.taskId,
+                    result,
+                });
+            };
+
+            const errorHandler = (error) => {
+                notifySidebar({
+                    type: 'agent_error',
+                    taskId: message.taskId,
+                    error,
+                });
+            };
+
+            runAgentTask(task, {
+                ...options,
+                onStep: progressHandler,
+                onDone: doneHandler,
+                onError: errorHandler,
+            })
+            .then(() => sendResponse({ started: true }))
+            .catch((error) => sendResponse({ error: error.message }));
+
+            return true; // Keep channel open for async response
+        }
+
+        case 'abort_agent_task': {
+            abortAgentTask();
+            sendResponse({ aborted: true });
+            break;
+        }
 
         default:
             console.warn('[Zen Agentic] Unknown action:', message.action);

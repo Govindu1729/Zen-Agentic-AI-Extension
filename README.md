@@ -48,7 +48,8 @@ zen-agentic-extension/
 │   ├── install.sh        # macOS + Linux installer
 │   ├── install-macos.sh
 │   ├── install-windows.ps1
-│   └── smoke_test.py     # 31-check end-to-end smoke test
+│   ├── smoke_test.py     # 32-check end-to-end smoke test
+│   └── doctor.py         # 13-check self-diagnosis (platform, deps, native host, ML, extension)
 ├── .github/workflows/ci.yml  # CI: build+test+smoke on win/mac/linux + clippy + shellcheck
 ├── zen_agentic_native.json   # Native messaging manifest template (validated by smoke test)
 ├── skills/               # Agensi.io marketplace skill definitions
@@ -136,7 +137,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 
 Both installers: build the Rust native host, register the native messaging
 manifest for Zen/Firefox (user-level directories only — no admin rights
-needed), and run the smoke test (31 checks) automatically.
+needed), and run the smoke test (32 checks) automatically.
+
+**Self-diagnosis**: Run `python3 scripts/doctor.py` to check platform, dependencies,
+native host, ML backend, and extension integrity in one command (13 checks across macOS/Linux/Windows).
 
 Hit a problem on any platform? See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
 for verified fixes covering manifest registration, Python detection, screen
@@ -179,7 +183,7 @@ Create `~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_nativ
 3. **ML upgrades**: swap heuristic NLP for local sentence-transformers embeddings (see DEV_ROADMAP.md)
 4. **Manifest V3 migration**: track Gecko's MV3 timeline and plan the port
 
-Done in this release: human-in-the-loop confirmation flows, 19-tool MCP catalog wired to the live RAG backend, cross-OS installers, CI matrix, and a 31-check smoke test.
+Done in this release: human-in-the-loop confirmation flows, 19-tool MCP catalog wired to the live RAG backend, cross-OS installers, CI matrix, and a 32-check smoke test.
 
 ## License
 
@@ -197,11 +201,14 @@ This is an architectural blueprint implementation. Contributions welcome for:
 
 ## Recent Improvements
 
-- **Cross-platform screen capture**: macOS CoreGraphics working; Windows/DXGI and Linux/X11- Wayland stubs with consistent API surface
+- **Agent task runner**: Local task execution loop (observe → plan → execute with HITL → stream progress). No cloud LLM required — uses local intent detection + keyword planning. Step-by-step progress visible in sidebar.
+- **Content-script primitives**: `agent_observe`, `agent_click`, `agent_type`, `agent_scroll` for the task runner
+- **Cross-platform screen capture**: macOS CoreGraphics working; Windows/DXGI and Linux/X11-Wayland stubs with consistent API surface
 - **ML backend enhancement**: Intent detection, improved entity extraction, keyword caching, RAG store/query
 - **MCP tool catalog**: 19 tools with full input schemas, wired to the live Python RAG backend
 - **Working human-in-the-loop actions**: Sidebar click/type/navigate now execute in the page via the content script (previously routed to non-existent native methods)
 - **Cross-OS Python detection**: Native host finds Python on macOS/Linux/Windows (`python3`/`python`/`py -3`, overridable via `ZEN_AGENTIC_PYTHON`)
+- **Self-diagnosis**: `scripts/doctor.py` checks platform, dependencies, native host, ML backend, and extension integrity in one command
 - **CI**: GitHub Actions matrix (Ubuntu/macOS/Windows) runs build, Rust tests, smoke test, JS parse checks on every push
 - **Skills directory**: Structured for Agensi.io marketplace (Free/$19/$99 tiers, 70%/90% author share)
 - **Zero-warning build**: `cargo build` and `cargo clippy` are clean

@@ -147,10 +147,14 @@ python3 scripts/smoke_test.py            # uses target/release binary
 python3 scripts/smoke_test.py --binary /path/to/binary
 ```
 
-The 31 checks cover: native protocol framing, MCP tool catalog, RAG
-store+query end-to-end, both ML wire protocols, JS parse checks for all five
+The 32 checks cover: native protocol framing, MCP tool catalog, RAG
+store+query end-to-end, both ML wire protocols, JS parse checks for all six
 extension scripts, and manifest integrity. Any failure prints the exact
 payload involved.
+
+For a broader health check (platform, dependencies, native messaging
+registration), run `python3 scripts/doctor.py` — 13 checks across all
+three OSes.
 
 ---
 

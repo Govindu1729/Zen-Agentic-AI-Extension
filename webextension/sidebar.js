@@ -422,33 +422,102 @@ btnScreenCapture.addEventListener('click', async () => {
   }
 });
 
-/** Chat submission */
+/** Chat submission — routes to agent task runner for step-streaming */
 async function handleSubmit() {
   const text = chatInput.value.trim();
   if (!text) return;
 
   addMessage(text, 'user');
   chatInput.value = '';
-  const loading = addMessage('Processing...', 'loading');
+
+  // Start agent task with step streaming
+  const taskId = `task_${Date.now()}`;
+  const loading = addMessage('Starting task...', 'loading');
 
   try {
-    let pageText = '';
-    try {
-      pageText = await getActivePageText();
-    } catch (_) {
-      // Internal pages have no content script; answer with query only.
+    const response = await sendToBackground('run_agent_task', {
+      taskId,
+      task: text,
+      options: {
+        maxSteps: 10,
+        autoConfirm: false,  // HITL: require confirmation for destructive actions
+      },
+    });
+
+    if (response.error) {
+      throw new Error(response.error);
     }
 
-    const args = { include_nlp: true, max_length: 4000, query: text };
-    if (pageText) args.text = pageText;
-
-    const res = await callMcpTool('extract_page_content', args);
     loading.remove();
-    addMessage(formatAnalysis(res) || 'Done.', 'assistant');
+    addMessage('Task started. Watching progress...', 'system');
+
   } catch (err) {
     loading.remove();
     addMessage(`Error: ${err.message}`, 'error');
   }
+}
+
+// Agent task progress handler — listens for step events from background
+browser.runtime.onMessage.addListener((message) => {
+  if (message.from !== 'background') return;
+
+  switch (message.type) {
+    case 'agent_step':
+      handleAgentStep(message.step);
+      break;
+
+    case 'agent_done':
+      handleAgentDone(message.result);
+      break;
+
+    case 'agent_error':
+      handleAgentError(message.error);
+      break;
+  }
+});
+
+/** Render a single step from the agent task runner */
+function handleAgentStep(step) {
+  const { type, step: planStep, result, observation } = step;
+
+  switch (type) {
+    case 'observe':
+      addMessage(`📄 Observed page: ${observation.title || 'Untitled'} (${observation.elementCount} elements)`, 'system');
+      break;
+
+    case 'plan':
+      addMessage(`📋 Plan: ${planStep.steps.length} step(s) identified`, 'system');
+      break;
+
+    case 'execute_start':
+      addMessage(`▶️ ${planStep.description || planStep.action}`, 'loading');
+      break;
+
+    case 'execute_done':
+      if (result.success) {
+        addMessage(`✅ ${planStep.description || planStep.action} — done`, 'system');
+      } else {
+        addMessage(`❌ ${planStep.description || planStep.action} — ${result.error}`, 'error');
+      }
+      break;
+
+    case 'execute_cancelled':
+      addMessage(`⏸️ ${planStep.description || planStep.action} — cancelled by user`, 'system');
+      break;
+  }
+}
+
+/** Task completed */
+function handleAgentDone(result) {
+  addMessage('✓ Task complete', 'assistant');
+  if (result.result) {
+    addMessage(formatAnalysis(result.result), 'assistant');
+  }
+}
+
+/** Task failed */
+function handleAgentError(error) {
+  addMessage(`✗ Task failed: ${error.error || error.message}`, 'error');
 }
 
 sendBtn.addEventListener('click', handleSubmit);
