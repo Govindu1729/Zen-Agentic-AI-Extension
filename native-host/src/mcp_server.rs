@@ -47,8 +47,10 @@ pub enum MCPContent {
     #[serde(rename = "text")]
     Text { text: String },
     #[serde(rename = "image")]
+    #[allow(dead_code)] // part of the MCP content-type surface; screen capture images will use it
     Image { data: String, mime_type: String },
     #[serde(rename = "resource")]
+    #[allow(dead_code)] // part of the MCP content-type surface; reserved for resource links
     Resource { uri: String, mime_type: String, data: Value },
 }
 
@@ -56,6 +58,9 @@ pub enum MCPContent {
 pub struct MCPServer {
     tools: HashMap<String, MCPTool>,
     resources: HashMap<String, MCPResource>,
+    /// Optional ML bridge for RAG tools. When absent, RAG tools return an
+    /// explicit "backend unavailable" error instead of pretending success.
+    ml_bridge: Option<std::sync::Arc<crate::ml_bridge::MlBridge>>,
 }
 
 impl MCPServer {
@@ -63,9 +68,16 @@ impl MCPServer {
         let mut server = Self {
             tools: HashMap::new(),
             resources: HashMap::new(),
+            ml_bridge: None,
         };
         server.register_tools();
         server
+    }
+
+    /// Attach the ML bridge so RAG tools can use the real Python backend.
+    pub fn with_ml_bridge(mut self, bridge: std::sync::Arc<crate::ml_bridge::MlBridge>) -> Self {
+        self.ml_bridge = Some(bridge);
+        self
     }
 
     fn register_tools(&mut self) {
@@ -549,6 +561,7 @@ impl MCPServer {
         self.tools.values().cloned().collect()
     }
 
+    #[allow(dead_code)] // public API surface; exercised by tests
     pub fn list_resources(&self) -> Vec<MCPResource> {
         self.resources.values().cloned().collect()
     }
@@ -990,7 +1003,7 @@ impl MCPServer {
     fn execute_find_element(
         &self,
         args: &HashMap<String, Value>,
-        dom_state: &Value,
+        _dom_state: &Value,
     ) -> Result<MCPToolResponse, String> {
         let selector = args.get("selector").and_then(|v| v.as_str());
         let search_text = args.get("search_text").and_then(|v| v.as_str());
@@ -1109,20 +1122,37 @@ impl MCPServer {
             .and_then(|v| v.as_str())
             .unwrap_or("");
 
-        let result = json!({
-            "query": query,
-            "top_k": top_k,
-            "context": context,
-            "results": [],
-            "note": "Implementation requires RAG backend integration"
-        });
+        let bridge = self.ml_bridge.as_ref().ok_or_else(|| {
+            "RAG backend unavailable: ML bridge not attached".to_string()
+        })?;
 
-        Ok(MCPToolResponse {
-            content: vec![MCPContent::Text {
-                text: serde_json::to_string_pretty(&result).unwrap_or_default()
-            }],
-            error: None,
-        })
+        // Supplement the query with page context when provided.
+        let effective_query = if context.is_empty() {
+            query.to_string()
+        } else {
+            format!("{query}\n\nContext: {context}")
+        };
+
+        match bridge.query_rag(&effective_query, top_k).await {
+            Ok(data) => {
+                let result = json!({
+                    "query": query,
+                    "top_k": top_k,
+                    "context_provided": !context.is_empty(),
+                    "rag_result": data,
+                });
+                Ok(MCPToolResponse {
+                    content: vec![MCPContent::Text {
+                        text: serde_json::to_string_pretty(&result).unwrap_or_default()
+                    }],
+                    error: None,
+                })
+            }
+            Err(e) => Ok(MCPToolResponse {
+                content: vec![],
+                error: Some(format!("RAG query failed: {e}")),
+            }),
+        }
     }
 
     async fn execute_store_document(
@@ -1137,19 +1167,40 @@ impl MCPServer {
             .and_then(|v| v.as_object())
             .cloned();
 
-        let result = json!({
-            "document_stored": true,
-            "content_length": content.len(),
-            "metadata": metadata,
-            "note": "Implementation requires RAG backend integration"
-        });
+        let bridge = self.ml_bridge.as_ref().ok_or_else(|| {
+            "RAG backend unavailable: ML bridge not attached".to_string()
+        })?;
 
-        Ok(MCPToolResponse {
-            content: vec![MCPContent::Text {
-                text: serde_json::to_string_pretty(&result).unwrap_or_default()
-            }],
-            error: None,
-        })
+        let doc_id = metadata
+            .as_ref()
+            .and_then(|m| m.get("id"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("doc-{}", chrono::Utc::now().timestamp_millis()));
+
+        match bridge.store_document(doc_id.clone(), content.to_string(), metadata.map(Value::Object)).await {
+            Ok(true) => {
+                let result = json!({
+                    "document_stored": true,
+                    "id": doc_id,
+                    "content_length": content.len(),
+                });
+                Ok(MCPToolResponse {
+                    content: vec![MCPContent::Text {
+                        text: serde_json::to_string_pretty(&result).unwrap_or_default()
+                    }],
+                    error: None,
+                })
+            }
+            Ok(false) => Ok(MCPToolResponse {
+                content: vec![],
+                error: Some("RAG store reported failure".to_string()),
+            }),
+            Err(e) => Ok(MCPToolResponse {
+                content: vec![],
+                error: Some(format!("RAG store failed: {e}")),
+            }),
+        }
     }
 
     async fn execute_get_page_analysis(
@@ -1178,6 +1229,7 @@ impl MCPServer {
         })
     }
 
+    #[allow(dead_code)] // public API surface; exercised by tests
     pub fn generate_manifest(&self) -> Value {
         json!({
             "mcp_version": "1.0",

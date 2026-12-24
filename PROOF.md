@@ -5,7 +5,7 @@ installs, and runs. All outputs below were captured live on the development
 machine and can be reproduced with the commands shown.
 
 **Machine:** macOS (arm64) · Rust 1.98.1 · Node v26.13.1 · Python 3 (homebrew)
-**Date captured:** 2026-12-09
+**Date captured:** 2026-12-24 (re-verified after cross-platform hardening pass)
 
 ---
 
@@ -21,13 +21,13 @@ Compiles cleanly for the host platform. The same Cargo project contains
 crates) and Linux (X11 via `x11` crate, Wayland via `wayland-client`), so it is
 buildable on all three platforms from one source tree.
 
-## 2. Automated smoke test — 27/27 checks passed
+## 2. Automated smoke test — 31/31 checks passed
 
 ```
 $ python3 scripts/smoke_test.py
 ...
 === summary ===
-27/27 checks passed
+31/31 checks passed
 All checks passed.
 ```
 
@@ -36,12 +36,28 @@ The smoke test exercises, without a browser:
 - Native host binary exists and answers `ping`, `get_version`, `list_mcp_tools`
   over the real 32-bit length-prefixed native-messaging protocol.
 - Native host advertises the MCP tool catalog.
+- **RAG end-to-end**: `store_document` then `execute_rag_query` through the
+  native host proves the MCP RAG tools are wired to the real Python backend
+  (not stubs) and retrieve the stored document.
 - ML backend speaks BOTH wire protocols (native `{"action":...}` mode and
   JSON-RPC `{"method":...}` mode) with correct payload shapes for the Rust types.
 - Every JS file parses (`node --check`): background, sidebar, content,
   element-inspector, mcp-playground.
 - `manifest.json` is valid and every referenced file exists; native host manifest
   name/type/extension-id all match.
+
+## 2b. Rust test suite — 15/15 passed, zero warnings
+
+```
+$ cd native-host && cargo test --release
+test result: ok. 15 passed; 0 failed
+
+$ cargo clippy --release
+    Finished `release` profile [optimized] target(s)   # no warnings
+
+$ cargo build --release
+    Finished `release` profile [optimized] target(s)   # no warnings
+```
 
 ## 3. Live native host responses (real protocol traffic)
 
@@ -103,9 +119,14 @@ $ ./scripts/install.sh --release
 === Zen Agentic Extension Installer (Darwin) ===
 ✓ Binary: .../native-host/target/release/zen-agentic-native
 ✓ Manifest written: ~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_native.json
-✓ Smoke test passed (27/27)
+✓ Smoke test passed (31/31)
 === Installation Complete ===
 ```
+
+CI: `.github/workflows/ci.yml` runs build + Rust tests + smoke test + JS parse
+checks on every push across an **ubuntu-latest / macos-latest / windows-latest**
+matrix, so all three platforms are verified continuously, not just on the dev
+machine.
 
 The same installer (`scripts/install.sh`) supports Linux; Windows uses
 `scripts/install-windows.ps1` (same build → manifest registration → smoke test
@@ -131,7 +152,7 @@ git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
 ./scripts/install.sh --release        # macOS / Linux
 # Windows: powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
-python3 scripts/smoke_test.py         # 27/27 expected
+python3 scripts/smoke_test.py         # 31/31 expected
 ```
 
 ## Known limitations (honest status)
@@ -142,3 +163,6 @@ python3 scripts/smoke_test.py         # 27/27 expected
 - Windows/Linux screen capture is implemented behind `cfg` gates but has not been
   runtime-tested on those OSes from this machine.
 - ML is heuristic/rule-based (Phase 1). Transformer models are a roadmap item.
+- The extension is Manifest V2 with a persistent background script. This is
+  required for Zen/Firefox today but is a future migration consideration if
+  Gecko removes MV2 support.

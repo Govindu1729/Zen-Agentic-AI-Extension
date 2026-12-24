@@ -34,6 +34,7 @@ pub struct MessageError {
 
 impl NativeMessage {
     /// Create a request message
+    #[allow(dead_code)] // kept as public API surface; used by tests and future clients
     pub fn request(id: impl Into<String>, method: impl Into<String>, params: serde_json::Value) -> Self {
         Self {
             id: id.into(),
@@ -100,6 +101,7 @@ impl NativeMessage {
 }
 
 /// Read a single native message from stdin (blocking)
+#[allow(dead_code)] // sync variant kept for tests/tooling; the host uses the async path
 pub fn read_message_blocking<R: Read>(reader: &mut R) -> Result<Option<NativeMessage>> {
     let mut len_buf = [0u8; 4];
     match reader.read_exact(&mut len_buf) {
@@ -122,6 +124,7 @@ pub fn read_message_blocking<R: Read>(reader: &mut R) -> Result<Option<NativeMes
 }
 
 /// Write a native message to stdout (blocking)
+#[allow(dead_code)] // sync variant kept for tests/tooling; the host uses the async path
 pub fn write_message_blocking<W: Write>(writer: &mut W, message: &NativeMessage) -> Result<()> {
     let bytes = message.to_bytes()?;
     writer.write_all(&bytes)

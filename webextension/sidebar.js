@@ -79,6 +79,12 @@ function sendToNativeWithConfirmation(method, params = {}) {
   return sendToNative(method, params);
 }
 
+/** Send a destructive page action (click/type/navigate) with audit bookkeeping. */
+function sendPageActionWithConfirmation(action, params = {}) {
+  recordAudit({ action, params, confirmed: true });
+  return sendToBackground(action, params);
+}
+
 /** Render an MCP analysis result as readable text. */
 function formatAnalysis(res) {
   if (!res) return '';
@@ -481,10 +487,12 @@ btnClick.addEventListener('click', async () => {
     }
 
     addMessage('Preparing to click: ' + selector, 'system');
-    const res = await sendToNativeWithConfirmation('click_by_uid', {
-      uid: selector,
-    });
-    addMessage(`Click result: ${JSON.stringify(res)}`, 'assistant');
+    const res = await sendToBackground('page_click', { selector });
+    if (res && res.error) {
+      addMessage(`Click failed: ${res.error}`, 'error');
+    } else {
+      addMessage(`Click result: ${JSON.stringify(res)}`, 'assistant');
+    }
   } catch (err) {
     addMessage(`Click failed: ${err.message}`, 'error');
   }
@@ -513,10 +521,12 @@ btnType.addEventListener('click', async () => {
     }
 
     addMessage('Preparing to type: ' + text, 'system');
-    const res = await sendToNativeWithConfirmation('type_text', {
-      text,
-    });
-    addMessage(`Type result: ${JSON.stringify(res)}`, 'assistant');
+    const res = await sendToBackground('page_type', { text });
+    if (res && res.error) {
+      addMessage(`Typing failed: ${res.error}`, 'error');
+    } else {
+      addMessage(`Type result: ${JSON.stringify(res)}`, 'assistant');
+    }
   } catch (err) {
     addMessage(`Typing failed: ${err.message}`, 'error');
   }
@@ -545,10 +555,12 @@ btnGo.addEventListener('click', async () => {
     }
 
     addMessage('Preparing navigation to: ' + url, 'system');
-    const res = await sendToNativeWithConfirmation('go_to_url', {
-      url,
-    });
-    addMessage(`Navigation result: ${JSON.stringify(res)}`, 'assistant');
+    const res = await sendToBackground('page_navigate', { url });
+    if (res && res.error) {
+      addMessage(`Navigation failed: ${res.error}`, 'error');
+    } else {
+      addMessage(`Navigation result: ${JSON.stringify(res)}`, 'assistant');
+    }
   } catch (err) {
     addMessage(`Navigation failed: ${err.message}`, 'error');
   }

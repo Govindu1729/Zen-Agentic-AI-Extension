@@ -114,12 +114,134 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse(getInteractiveElements());
             break;
 
+        // -- Human-in-the-loop actions (routed from the sidebar via background) --
+        // These run in the page context, which is the only place DOM interaction
+        // is possible. The sidebar has already obtained user confirmation before
+        // sending them.
+
+        case 'click_element':
+            handlePageClick(message.selector || message.uid)
+                .then((result) => sendResponse(result))
+                .catch((error) => sendResponse({ error: error.message }));
+            break;
+
+        case 'type_text':
+            handlePageType(message.text, message.selector)
+                .then((result) => sendResponse(result))
+                .catch((error) => sendResponse({ error: error.message }));
+            break;
+
+        case 'navigate':
+            handlePageNavigate(message.url)
+                .then((result) => sendResponse(result))
+                .catch((error) => sendResponse({ error: error.message }));
+            break;
+
         default:
             sendResponse({ error: 'Unknown action' });
     }
 
     return true;
 });
+
+// ============================================================
+// Page action implementations (confirmation happens in sidebar)
+// ============================================================
+
+/**
+ * Resolve a target element from a CSS selector (or a UID path built by
+ * generateElementUID, which is selector-compatible).
+ */
+function resolveElement(selector) {
+    if (!selector) return null;
+    try {
+        return document.querySelector(selector);
+    } catch (_) {
+        // Not a valid CSS selector - try escaping each segment.
+        const parts = String(selector).split(/\s+/);
+        for (const part of parts) {
+            try {
+                const el = document.querySelector(part);
+                if (el) return el;
+            } catch (_) { /* skip malformed segment */ }
+        }
+        return null;
+    }
+}
+
+/** Click an element by selector. Falls back to a synthetic mouse event. */
+async function handlePageClick(selector) {
+    const el = resolveElement(selector);
+    if (!el) {
+        return { error: `No element matches selector: ${selector}` };
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'instant' in window ? 'instant' : 'auto' });
+    if (typeof el.click === 'function') {
+        el.click();
+    } else {
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+    }
+    return {
+        clicked: true,
+        selector,
+        tagName: el.tagName.toLowerCase(),
+        text: (el.textContent || '').trim().slice(0, 100),
+    };
+}
+
+/**
+ * Type text into the focused element, or into the element matching
+ * `selector` when provided. Dispatches real input events so frameworks
+ * (React/Vue) observe the change.
+ */
+async function handlePageType(text, selector) {
+    const el = selector ? resolveElement(selector) : document.activeElement;
+    if (!el || el === document.body) {
+        return { error: 'No focused input element. Click into a field first, or pass a selector.' };
+    }
+    const tag = el.tagName.toLowerCase();
+    const isField = tag === 'input' || tag === 'textarea' || el.isContentEditable;
+    if (!isField) {
+        return { error: `Element <${tag}> is not a text input.` };
+    }
+
+    if (el.isContentEditable) {
+        el.focus();
+        document.execCommand('insertText', false, text);
+    } else {
+        el.focus();
+        // Set value natively, then fire events so listeners see the change.
+        const setter = Object.getOwnPropertyDescriptor(
+            window.HTMLInputElement.prototype, 'value'
+        );
+        if (tag === 'input' && setter && setter.set) {
+            setter.set.call(el, text);
+        } else {
+            el.value = text;
+        }
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return { typed: true, selector: selector || 'activeElement', tagName: tag, length: (text || '').length };
+}
+
+/** Navigate the tab to a URL after validating the scheme. */
+async function handlePageNavigate(url) {
+    if (!url || typeof url !== 'string') {
+        return { error: 'Missing URL' };
+    }
+    let parsed;
+    try {
+        parsed = new URL(url, window.location.href);
+    } catch (_) {
+        return { error: `Invalid URL: ${url}` };
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+        return { error: `Refusing to navigate to non-web scheme: ${parsed.protocol}` };
+    }
+    window.location.href = parsed.href;
+    return { navigating: true, url: parsed.href };
+}
 
 // Notify background script that content script is ready
 browser.runtime.sendMessage({

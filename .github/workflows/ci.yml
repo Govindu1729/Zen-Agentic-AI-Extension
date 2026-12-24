@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-host
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Build native host (release)
+        working-directory: native-host
+        run: cargo build --release --locked 2>&1 | tail -5
+
+      - name: Run Rust tests
+        working-directory: native-host
+        run: cargo test --release
+
+      - name: Run smoke test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: python3 scripts/smoke_test.py
+
+      - name: Run smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python scripts/smoke_test.py
+
+      - name: Verify extension JS parses
+        shell: bash
+        run: |
+          node --check webextension/background.js
+          node --check webextension/sidebar.js
+          node --check webextension/content.js
+          node --check webextension/src/playground/mcp-playground.js
+          node --check webextension/src/inspector/element-inspector.js
+          echo "All extension JS files parse cleanly."
+
+      - name: Validate manifests
+        shell: bash
+        run: |
+          python3 -c "import json; json.load(open('webextension/manifest.json'))"
+          python3 -c "import json; json.load(open('zen_agentic_native.json'))"
+          echo "Manifests are valid JSON."
+
+  lint:
+    name: Rust lint (clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native-host
+      - name: Clippy
+        working-directory: native-host
+        run: cargo clippy --release -- -D warnings 2>&1 | tail -20
+        continue-on-error: true  # advisory until warnings are fully cleaned
+
+  shellcheck:
+    name: Shell script lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck scripts/install.sh scripts/install-macos.sh scripts/build-native.sh

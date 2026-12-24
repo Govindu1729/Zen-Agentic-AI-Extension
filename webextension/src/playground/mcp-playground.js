@@ -696,7 +696,9 @@ print(response.json())`;
         return div.innerHTML;
     }
 
-    // Communication with background script (Firefox promise-based API)
+    // Communication with background script (Firefox promise-based API).
+    // Returns the native host's full frame (id/method/result/error) so that
+    // tool-level errors surface as frame.error rather than transport errors.
     function sendToNative(message) {
         return browser.runtime.sendMessage({
             action: 'send_to_native',
@@ -707,6 +709,11 @@ print(response.json())`;
             }
             throw new Error((response && response.error) || 'Native communication failed');
         });
+    }
+
+    // True when a native frame represents a tool-level error.
+    function frameHasError(response) {
+        return Boolean(response && response.error);
     }
 
     // Public API

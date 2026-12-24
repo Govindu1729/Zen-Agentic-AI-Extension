@@ -201,6 +201,8 @@ def check_js() -> None:
         WEBEXT / "background.js",
         WEBEXT / "sidebar.js",
         WEBEXT / "content.js",
+        WEBEXT / "src" / "playground" / "mcp-playground.js",
+        WEBEXT / "src" / "inspector" / "element-inspector.js",
     ]
     for path in files:
         if not path.exists():
@@ -316,6 +318,53 @@ def check_mcp_call(binary: Path) -> None:
             record("MCP extract_page_content payload is JSON", False, str(exc))
 
 
+def check_rag_e2e(binary: Path) -> None:
+    """Store a document then query it back through the native host's MCP tools.
+
+    This exercises the full path: native host -> ML bridge -> Python backend,
+    proving the RAG tools are wired to the real backend (not stubs).
+    """
+    if not binary.exists():
+        return
+    try:
+        frames = run_native(binary, [
+            {"id": "r1", "method": "call_mcp_tool", "params": {
+                "tool_name": "store_document",
+                "arguments": {
+                    "content": "The Zen Browser extension supports local ML and MCP tools.",
+                    "metadata": {"id": "smoke-doc", "source": "smoke-test"},
+                },
+            }},
+            {"id": "r2", "method": "call_mcp_tool", "params": {
+                "tool_name": "execute_rag_query",
+                "arguments": {"query": "what does the extension support", "top_k": 3},
+            }},
+        ])
+    except Exception as exc:  # noqa: BLE001
+        record("RAG end-to-end (store+query)", False, repr(exc))
+        return
+
+    by_id = {f.get("id"): f for f in frames}
+    store = by_id.get("r1", {})
+    record("RAG store_document succeeds",
+           not store.get("error") and bool((store.get("result") or {}).get("content")),
+           str(store.get("error"))[:100])
+
+    query = by_id.get("r2", {})
+    if query.get("error"):
+        record("RAG execute_rag_query returns results", False, str(query["error"])[:120])
+        return
+    try:
+        payload = json.loads(query["result"]["content"][0]["text"])
+        rag = payload.get("rag_result") or {}
+        results = rag.get("results") or []
+        record("RAG execute_rag_query returns results",
+               len(results) > 0 and results[0].get("id") == "smoke-doc",
+               f"{len(results)} results")
+    except (KeyError, IndexError, json.JSONDecodeError) as exc:
+        record("RAG execute_rag_query payload shape", False, repr(exc))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", default=str(DEFAULT_BINARY))
@@ -326,6 +375,8 @@ def main() -> int:
     check_native(Path(args.binary))
     print("\n[MCP tool calls]")
     check_mcp_call(Path(args.binary))
+    print("\n[RAG end-to-end]")
+    check_rag_e2e(Path(args.binary))
     print("\n[ML backend]")
     check_ml()
     print("\n[extension JS]")

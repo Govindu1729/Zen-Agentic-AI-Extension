@@ -24,8 +24,8 @@ struct AppState {
     screen_capture: screen_capture_kit::ScreenCaptureManager,
     /// WebDriver client for DOM automation
     webdriver: webdriver_bidi::FirefoxWebDriver,
-    /// ML Bridge for Python NLP backend
-    ml_bridge: ml_bridge::MlBridge,
+    /// ML Bridge for Python NLP backend (shared with the MCP server for RAG)
+    ml_bridge: std::sync::Arc<ml_bridge::MlBridge>,
     /// Whether screen capture permission has been granted
     screen_capture_allowed: bool,
 }
@@ -33,10 +33,15 @@ struct AppState {
 impl AppState {
     fn new() -> Self {
         let ml_config = ml_bridge::MlBridgeConfig::default();
-        let ml_bridge = ml_bridge::MlBridge::new(ml_config);
+        let ml_bridge = std::sync::Arc::new(ml_bridge::MlBridge::new(ml_config));
+
+        // Give the MCP server access to the same ML bridge so the RAG tools
+        // (store_document / execute_rag_query) use the real Python backend.
+        let mcp_server = mcp_server::MCPServer::new()
+            .with_ml_bridge(std::sync::Arc::clone(&ml_bridge));
 
         Self {
-            mcp_server: mcp_server::MCPServer::new(),
+            mcp_server,
             screen_capture: screen_capture_kit::ScreenCaptureManager::new(),
             webdriver: webdriver_bidi::FirefoxWebDriver::new(),
             ml_bridge,

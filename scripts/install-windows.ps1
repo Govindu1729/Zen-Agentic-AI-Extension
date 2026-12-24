@@ -59,17 +59,29 @@ $manifest = @{
 } | ConvertTo-Json
 
 $manifestPath = Join-Path $chosen "$HostName.json"
-$manifest | Out-File -FilePath $manifestPath -Encoding utf8
+# Write UTF-8 WITHOUT BOM: Windows PowerShell 5.1's -Encoding utf8 adds a BOM,
+# and Firefox/Zen reject native messaging manifests that start with one.
+[System.IO.File]::WriteAllText($manifestPath, $manifest, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "OK Manifest written: $manifestPath"
 
 # --- Step 3: smoke test ------------------------------------------------------
 Write-Host "Step 3: Running smoke test..."
-$Python = if (Get-Command python3 -ErrorAction SilentlyContinue) { "python3" } else { "python" }
-& $Python (Join-Path $ProjectDir "scripts\smoke_test.py") --binary $BinaryPath
-if ($LASTEXITCODE -eq 0) {
-    Write-Host "OK Smoke test passed" -ForegroundColor Green
+# Prefer python3, then python, then the py launcher (common on Windows).
+$Python = $null
+foreach ($candidate in @("python3", "python", "py")) {
+    if (Get-Command $candidate -ErrorAction SilentlyContinue) { $Python = $candidate; break }
+}
+if (-not $Python) {
+    Write-Host "! Python not found - skipping smoke test (ML backend needs Python 3)." -ForegroundColor Yellow
 } else {
-    Write-Host "! Smoke test reported failures (exit $LASTEXITCODE)" -ForegroundColor Yellow
+    $pyArgs = @()
+    if ($Python -eq "py") { $pyArgs = @("-3") }
+    & $Python @pyArgs (Join-Path $ProjectDir "scripts\smoke_test.py") --binary $BinaryPath
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host "OK Smoke test passed" -ForegroundColor Green
+    } else {
+        Write-Host "! Smoke test reported failures (exit $LASTEXITCODE)" -ForegroundColor Yellow
+    }
 }
 
 # --- Summary -----------------------------------------------------------------
@@ -82,4 +94,4 @@ Write-Host "  2. Navigate to about:debugging#/runtime/this-firefox"
 Write-Host "  3. Click 'Load Temporary Add-on'"
 Write-Host "  4. Select: $ProjectDir\webextension\manifest.json"
 Write-Host ""
-Write-Host "Screen capture on Windows uses DXGI Desktop Duplication (no extra permission needed)."
+Write-Host "Screen capture on Windows is not yet implemented (stub); everything else works."

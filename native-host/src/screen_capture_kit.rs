@@ -16,17 +16,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(target_os = "macos")]
 use core_graphics::geometry::{CGRect, CGPoint, CGSize};
 #[cfg(target_os = "macos")]
-use core_foundation::base::{CFType, TCFType};
-#[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
-    fn CFDataGetLength(theData: *const std::ffi::c_void) -> isize;
-    fn CFDataGetBytePtr(theData: *const std::ffi::c_void) -> *const u8;
+    fn CFDataGetLength(theData: *mut std::ffi::c_void) -> isize;
+    fn CFDataGetBytePtr(theData: *mut std::ffi::c_void) -> *const u8;
 }
 #[cfg(target_os = "macos")]
 use image::{ImageBuffer, Rgba};
-#[cfg(target_os = "macos")]
-use tracing::{debug, warn};
 use std::io::Cursor;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 
@@ -278,7 +274,9 @@ impl ScreenCaptureManager {
                 fn CGImageGetDataProvider(image: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
                 fn CGImageGetBytesPerRow(image: *mut std::ffi::c_void) -> usize;
                 fn CGImageGetBitsPerPixel(image: *mut std::ffi::c_void) -> usize;
-                fn CGDataProviderCopyData(provider: *mut std::ffi::c_void) -> CFType;
+                // CFTypeID/CFTypeRef are opaque pointers at the C level; declaring
+                // the return as a raw pointer keeps the extern block FFI-safe.
+                fn CGDataProviderCopyData(provider: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
             }
 
             let width = unsafe { CGImageGetWidth(image_ref) as u32 };
@@ -293,9 +291,10 @@ impl ScreenCaptureManager {
                 let bits_per_pixel = unsafe { CGImageGetBitsPerPixel(image_ref) };
 
                 if bits_per_pixel == 32 {
-                    let data_ref = data.as_concrete_TypeRef();
-                    let length = unsafe { CFDataGetLength(data_ref) } as usize;
-                    let data_ptr = unsafe { CFDataGetBytePtr(data_ref) };
+                    // `data` is a retained CFDataRef (raw pointer); pass it straight
+                    // to the CFData accessors, which expect an opaque pointer.
+                    let length = unsafe { CFDataGetLength(data) } as usize;
+                    let data_ptr = unsafe { CFDataGetBytePtr(data) };
 
                     if length > 0 && !data_ptr.is_null() {
                         let raw = unsafe { std::slice::from_raw_parts(data_ptr, length) };
@@ -365,6 +364,7 @@ impl ScreenCaptureManager {
     }
 
     /// Stop any ongoing capture session.
+    #[allow(dead_code)] // exposed for the stop_capture native message; not yet wired in main
     pub fn stop_capture(&mut self) -> Result<()> {
         self.is_capturing = false;
         self.current_source_id = None;

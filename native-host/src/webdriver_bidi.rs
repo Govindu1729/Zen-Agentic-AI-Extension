@@ -26,6 +26,7 @@ impl Default for WebDriverConfig {
 
 /// DOM element with unique identifier
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)] // public API surface for the WebDriver BiDi path
 pub struct DOMElement {
     pub uid: String,
     pub tag_name: String,
@@ -39,6 +40,7 @@ pub struct DOMElement {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)] // public API surface for the WebDriver BiDi path
 pub struct BoundingBox {
     pub x: f64,
     pub y: f64,
@@ -48,6 +50,7 @@ pub struct BoundingBox {
 
 /// DOM snapshot result
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[allow(dead_code)] // public API surface for the WebDriver BiDi path
 pub struct DOMSnapshot {
     pub url: String,
     pub title: String,
@@ -60,8 +63,11 @@ pub struct DOMSnapshot {
 /// Firefox/Marionette implementation
 pub struct FirefoxWebDriver {
     connected: bool,
+    #[allow(dead_code)] // retained for session management; read by with_port/connect
     port: u16,
+    #[allow(dead_code)] // retained for future profile-isolated sessions
     config: Option<WebDriverConfig>,
+    #[allow(dead_code)] // retained for future session tracking
     session_id: Option<String>,
 }
 
@@ -117,6 +123,7 @@ impl Default for FirefoxWebDriver {
 }
 
 /// Type alias for backward compatibility
+#[allow(dead_code)] // public API surface for downstream consumers
 pub type WebDriverSession = FirefoxWebDriver;
 
 #[cfg(test)]

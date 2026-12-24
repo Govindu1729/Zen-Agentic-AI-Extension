@@ -12,7 +12,7 @@ The Zen Agentic Extension implements a modular, microservice-inspired architectu
 │  │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐       │    │
 │  │  │   Sidebar    │  │   Content    │  │   Network    │       │    │
 │  │  │     UI       │  │   Scripts    │  │   Monitor    │       │    │
-│  │  │  (Next.js)   │  │              │  │              │       │    │
+│  │  │  (vanilla JS)│  │              │  │              │       │    │
 │  │  └──────┬───────┘  └──────────────┘  └──────────────┘       │    │
 │  │         │                                                    │    │
 │  │  ┌──────▼────────────────────────────────────────────────┐   │    │

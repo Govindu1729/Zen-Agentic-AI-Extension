@@ -6,10 +6,10 @@ An agentic AI WebExtension for Zen Browser integrating Model Context Protocol (M
 
 This project bridges Zen Browser (Firefox fork) with local AI agents through a modular architecture:
 
-- **WebExtension**: Next.js/React sidebar UI using Firefox WebExtensions API
-- **Native Host**: Rust binary handling IPC, screen capture, and MCP server
-- **ML Backend**: Python subprocess for NLP, embeddings, and Agentic RAG
-- **MCP Integration**: Standardised tools for Claude Desktop, Cursor, and other AI clients
+- **WebExtension**: Vanilla-JS sidebar UI (chat, MCP Playground, element inspector) using the Firefox WebExtensions API
+- **Native Host**: Rust binary handling IPC, screen capture, and the MCP server
+- **ML Backend**: Python subprocess (stdlib-only) for NLP, embeddings, and Agentic RAG
+- **MCP Integration**: 19 standardised tools for Claude Desktop, Cursor, and other MCP clients
 
 ## Project Structure
 
@@ -18,30 +18,35 @@ zen-agentic-extension/
 ├── native-host/          # Rust native messaging host
 │   ├── src/
 │   │   ├── main.rs       # Entry point & message loop
-│   │   ├── ipc.rs        # 32-bit length-prefixed JSON-RPC
-│   │   ├── screen_capture_kit.rs  # Cross-platform screen capture (macOS/CoreGraphics, Windows/DXGI, Linux/X11- Wayland)
-│   │   ├── mcp/          # Model Context Protocol server
-│   │   └── webdriver/    # WebDriver BiDi integration
-│   ├── Cargo.toml
-│   └── build.rs
-├── webextension/         # Firefox WebExtension
-│   ├── src/              # Next.js source
-│   ├── public/
+│   │   ├── ipc.rs        # 32-bit length-prefixed native messaging protocol
+│   │   ├── mcp_server.rs # Model Context Protocol server (19 tools, 3 resources)
+│   │   ├── ml_bridge.rs  # Async Rust <-> Python IPC for the ML backend
+│   │   ├── screen_capture_kit.rs  # Cross-platform screen capture (macOS/CoreGraphics; Windows/Linux stubs)
+│   │   └── webdriver_bidi.rs      # WebDriver BiDi integration
+│   └── Cargo.toml
+├── webextension/         # Firefox WebExtension (MV2)
+│   ├── src/
+│   │   ├── playground/mcp-playground.js   # Interactive MCP tool playground
+│   │   └── inspector/element-inspector.js # AI-native element inspector overlay
+│   ├── background.js     # Native messaging, DOM observer, network monitor
+│   ├── content.js        # Page text extraction, DOM snapshots, page actions
+│   ├── sidebar.html/js   # Sidebar UI (chat, tools, consent flows)
 │   ├── manifest.json
 │   └── package.json
-├── ml-backend/           # Python ML pipeline
-│   ├── nlp_processor.py  # Sentiment analysis, entity extraction, intent detection
-│   ├── rag_engine.py     # Agentic RAG with local embeddings
-│   ├── requirements.txt
-│   └── models/
+├── ml-backend/           # Python ML pipeline (stdlib-only, no cloud)
+│   ├── nlp_processor.py  # Sentiment, entities, keywords, embeddings, RAG store/query
+│   └── requirements.txt
 ├── docs/                 # Documentation
-│   ├── architecture.md
+│   ├── ARCHITECTURE.md
 │   ├── setup-guide.md
-│   └── api-reference.md
-└── scripts/              # Build & deployment scripts
+│   ├── COMPETITIVE_ANALYSIS.md
+│   └── TROUBLESHOOTING.md
+└── scripts/              # Build, install & verification
     ├── build-native.sh
-    ├── package-extension.sh
-    └── install-macos.sh
+    ├── install.sh        # macOS + Linux installer
+    ├── install-macos.sh
+    ├── install-windows.ps1
+    └── smoke_test.py     # 31-check end-to-end smoke test
 ```
 
 ## Platform Support
@@ -124,7 +129,11 @@ powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
 
 Both installers: build the Rust native host, register the native messaging
 manifest for Zen/Firefox (user-level directories only — no admin rights
-needed), and run the smoke test (27 checks) automatically.
+needed), and run the smoke test (31 checks) automatically.
+
+Hit a problem on any platform? See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+for verified fixes covering manifest registration, Python detection, screen
+capture permissions, and more.
 
 ## Manual Setup
 
@@ -182,7 +191,9 @@ This is an architectural blueprint implementation. Contributions welcome for:
 
 - **Cross-platform screen capture**: macOS CoreGraphics working; Windows/DXGI and Linux/X11- Wayland stubs with consistent API surface
 - **ML backend enhancement**: Intent detection, improved entity extraction, keyword caching, RAG store/query
-- **MCP tool catalog**: 28 tools documented with full input schemas
+- **MCP tool catalog**: 19 tools with full input schemas, wired to the live Python RAG backend
+- **Working human-in-the-loop actions**: Sidebar click/type/navigate now execute in the page via the content script (previously routed to non-existent native methods)
+- **Cross-OS Python detection**: Native host finds Python on macOS/Linux/Windows (`python3`/`python`/`py -3`, overridable via `ZEN_AGENTIC_PYTHON`)
+- **CI**: GitHub Actions matrix (Ubuntu/macOS/Windows) runs build, Rust tests, smoke test, JS parse checks on every push
 - **Skills directory**: Structured for Agensi.io marketplace (Free/$19/$99 tiers, 70%/90% author share)
-- **Security & human-in-the-loop**: Confirmation flows for destructive operations (click, type, navigate)
-- **GitHub commits**: All improvements committed to main branch
+- **Zero-warning build**: `cargo build` and `cargo clippy` are clean

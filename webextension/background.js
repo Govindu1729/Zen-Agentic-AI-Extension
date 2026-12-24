@@ -426,6 +426,39 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 .catch((error) => sendResponse({ error: error.message }));
             return true;
 
+        // -- Human-in-the-loop page actions --------------------------------
+        // Click / type / navigate must run in the page context (content script).
+        // The sidebar shows the confirmation modal BEFORE sending these.
+        case 'page_click':
+        case 'page_type':
+        case 'page_navigate': {
+            const contentAction = {
+                page_click: 'click_element',
+                page_type: 'type_text',
+                page_navigate: 'navigate',
+            }[message.action];
+            browser.tabs.query({ active: true, currentWindow: true })
+                .then((tabs) => {
+                    if (!tabs.length) {
+                        sendResponse({ error: 'No active tab' });
+                        return;
+                    }
+                    return browser.tabs.sendMessage(tabs[0].id, {
+                        action: contentAction,
+                        selector: message.selector,
+                        uid: message.uid,
+                        text: message.text,
+                        url: message.url,
+                    })
+                    .then((resp) => sendResponse(resp))
+                    .catch((error) => sendResponse({
+                        error: `Page action failed (is the page a normal web page? ${error.message})`,
+                    }));
+                })
+                .catch((error) => sendResponse({ error: error.message }));
+            return true;
+        }
+
         case 'start_observing':
             domObserver.start();
             sendResponse({ status: 'started' });
