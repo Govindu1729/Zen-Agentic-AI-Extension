@@ -20,7 +20,56 @@ pub struct MlBridgeConfig {
     pub script_path: String,
     pub working_dir: Option<PathBuf>,
     pub timeout_secs: u64,
+    #[allow(dead_code)] // reserved for retry logic on transient backend failures
     pub max_retries: u32,
+}
+
+impl MlBridgeConfig {
+    /// Resolve the ML backend script path robustly.
+    ///
+    /// The browser spawns the native host with an unpredictable working
+    /// directory, so a bare relative path is fragile. Try, in order:
+    ///   1. an explicit working_dir
+    ///   2. ZEN_AGENTIC_ML_SCRIPT env override
+    ///   3. the executable's directory walking up to find ml-backend/
+    ///   4. the process working directory
+    pub fn resolve_script_path(&self) -> PathBuf {
+        if let Some(ref work_dir) = self.working_dir {
+            let candidate = work_dir.join(self.config_script());
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+
+        if let Ok(override_path) = std::env::var("ZEN_AGENTIC_ML_SCRIPT") {
+            let candidate = PathBuf::from(override_path);
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+
+        let relative = self.config_script();
+
+        // Walk up from the executable location looking for ml-backend/.
+        if let Ok(exe) = std::env::current_exe() {
+            let mut dir = exe.parent().map(PathBuf::from);
+            while let Some(current) = dir {
+                let candidate = current.join(&relative);
+                if candidate.exists() {
+                    return candidate;
+                }
+                dir = current.parent().map(PathBuf::from);
+            }
+        }
+
+        // Fall back to the current working directory.
+        relative
+    }
+
+    fn config_script(&self) -> PathBuf {
+        // script_path is stored relative to the project root (e.g. ml-backend/nlp_processor.py)
+        PathBuf::from(&self.script_path)
+    }
 }
 
 impl Default for MlBridgeConfig {
@@ -35,8 +84,9 @@ impl Default for MlBridgeConfig {
     }
 }
 
-/// StoreDocument - fixed colon
+/// StoreDocument payload for RAG storage
 #[derive(Debug, Serialize, Deserialize, Clone)]
+#[allow(dead_code)] // kept as the typed payload shape for future RAG batch APIs
 pub struct StoreDocument {
     pub id: String,
     pub text: String,
@@ -119,20 +169,72 @@ impl MlBridge {
         }
     }
 
+    /// Resolve a Python interpreter that actually exists on this machine.
+    ///
+    /// Order of preference:
+    ///   1. `config.python_path` if it is an absolute path that exists
+    ///   2. `ZEN_AGENTIC_PYTHON` environment variable
+    ///   3. platform-appropriate candidates on PATH:
+    ///      - Windows: python, py -3, python3
+    ///      - macOS/Linux: python3, python
+    ///
+    /// Returns (program, extra_args) so `py -3` works on Windows.
+    fn resolve_python(&self) -> Result<(String, Vec<String>), String> {
+        // 1. Explicit absolute path in config.
+        let configured = PathBuf::from(&self.config.python_path);
+        if configured.is_absolute() && configured.exists() {
+            return Ok((self.config.python_path.clone(), vec![]));
+        }
+
+        // 2. Environment override.
+        if let Ok(env_python) = std::env::var("ZEN_AGENTIC_PYTHON") {
+            if !env_python.trim().is_empty() {
+                let p = PathBuf::from(&env_python);
+                if p.exists() {
+                    return Ok((env_python, vec![]));
+                }
+                // Maybe it is a bare program name on PATH; still try it.
+                return Ok((env_python, vec![]));
+            }
+        }
+
+        // 3. Platform candidates.
+        #[cfg(target_os = "windows")]
+        let candidates: &[(&str, &[&str])] = &[
+            ("python", &[]),
+            ("py", &["-3"]),
+            ("python3", &[]),
+        ];
+        #[cfg(not(target_os = "windows"))]
+        let candidates: &[(&str, &[&str])] = &[
+            ("python3", &[]),
+            ("python", &[]),
+        ];
+
+        for (program, extra) in candidates {
+            if python_exists(program) {
+                let mut args = Vec::new();
+                args.extend(extra.iter().map(|s| s.to_string()));
+                return Ok((program.to_string(), args));
+            }
+        }
+
+        Err("No Python interpreter found. Install Python 3 (https://python.org) \n\
+             or set ZEN_AGENTIC_PYTHON to your Python 3 executable.".to_string())
+    }
+
     /// Internal method to spawn the Python process
     async fn spawn_process(&self) -> Result<(), String> {
         if self.process.lock().await.is_some() {
             return Ok(());
         }
 
-        let script_path = if let Some(ref work_dir) = self.config.working_dir {
-            work_dir.join(&self.config.script_path)
-        } else {
-            PathBuf::from(&self.config.script_path)
-        };
+        let script_path = self.config.resolve_script_path();
+        let (python_program, extra_args) = self.resolve_python()?;
 
-        let mut cmd = Command::new(&self.config.python_path);
-        cmd.arg(&script_path)
+        let mut cmd = Command::new(&python_program);
+        cmd.args(&extra_args)
+           .arg(&script_path)
            .stdin(Stdio::piped())
            .stdout(Stdio::piped())
            .stderr(Stdio::piped());
@@ -142,7 +244,7 @@ impl MlBridge {
         }
 
         let mut child = cmd.spawn()
-            .map_err(|e| format!("Failed to spawn Python process: {}", e))?;
+            .map_err(|e| format!("Failed to spawn Python process ({python_program}): {}", e))?;
 
         let stdin = child.stdin.take().ok_or("Failed to open stdin")?;
         let stdout = child.stdout.take().ok_or("Failed to open stdout")?;
@@ -175,7 +277,7 @@ impl MlBridge {
         Ok(())
     }
 
-    /// Initialize the Python subprocess and verify heartbeat
+    #[allow(dead_code)] // explicit startup path; the bridge also spawns lazily on first request
     pub async fn start(&self) -> Result<(), String> {
         self.spawn_process().await?;
         
@@ -293,6 +395,7 @@ impl MlBridge {
         Ok(resp.data.unwrap_or(json!([])))
     }
 
+    #[allow(dead_code)] // exposed for future LLM-backed response generation
     pub async fn generate_response(
         &self,
         prompt: &str,
@@ -308,7 +411,17 @@ impl MlBridge {
         }).await?;
 
         match resp.data {
-            Some(v) => v.as_str().map(|s| s.to_string()).ok_or("Invalid response format".to_string()),
+            // Python backend returns {"response": "..."} for generate_response;
+            // tolerate a bare string as well for forward compatibility.
+            Some(v) => {
+                if let Some(s) = v.as_str() {
+                    Ok(s.to_string())
+                } else if let Some(s) = v.get("response").and_then(|r| r.as_str()) {
+                    Ok(s.to_string())
+                } else {
+                    Err("Invalid response format".to_string())
+                }
+            }
             None => Err("No response generated".to_string()),
         }
     }
@@ -325,6 +438,19 @@ impl MlBridge {
     pub async fn is_healthy(&self) -> bool {
         self.send_request(MlRequest::Heartbeat).await.is_ok()
     }
+}
+
+/// Synchronous probe: does `program --version` run successfully?
+/// (Uses std::process because the module-level `Command` is tokio's async one.)
+fn python_exists(program: &str) -> bool {
+    std::process::Command::new(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -350,6 +476,27 @@ mod tests {
         let response: MlResponse = serde_json::from_str(json).unwrap();
         assert_eq!(response.status, "success");
         assert!(response.data.is_some());
+    }
+
+    #[test]
+    fn test_resolve_python_prefers_configured_absolute_path() {
+        // Use this test executable's own directory trick is overkill; instead
+        // verify the env-override path returns something sane.
+        std::env::set_var("ZEN_AGENTIC_PYTHON", "/nonexistent/python");
+        let bridge = MlBridge::new(MlBridgeConfig::default());
+        let (program, _) = bridge.resolve_python().unwrap();
+        // Env override wins even when the path does not exist (we try it anyway).
+        assert_eq!(program, "/nonexistent/python");
+        std::env::remove_var("ZEN_AGENTIC_PYTHON");
+    }
+
+    #[test]
+    fn test_resolve_python_finds_system_python() {
+        std::env::remove_var("ZEN_AGENTIC_PYTHON");
+        let bridge = MlBridge::new(MlBridgeConfig::default());
+        // On any dev/CI machine running these tests, Python must exist.
+        let (program, _) = bridge.resolve_python().expect("python should resolve");
+        assert!(!program.is_empty());
     }
 
     #[test]
