@@ -140,7 +140,7 @@ Click the extension sidebar button → "Connect". The native host will start and
 
 ## Installation Checklist (for buyers)
 
-- [ ] Zen Browser 109.0+ installed
+- [ ] Zen Browser 140.0+ installed (AMO data-collection manifest key)
 - [ ] Rust 1.70+ (for self-hosting/customization)
 - [ ] Node.js 18+ (for webextension dev)
 - [ ] Python 3.10+ (for ML backend)
@@ -196,7 +196,7 @@ Click the extension sidebar button → "Connect". The native host will start and
   "license": "MIT",
   "price_tiers": ["free", "19", "99"],
   "platforms": ["macos", "windows", "linux"],
-  "requirements": ["zen-browser>=109", "rust>=1.70", "node>=18"],
+  "requirements": ["zen-browser>=140", "rust>=1.70", "node>=18"],
   "metrics": {
     "downloads": 124,
     "rating": 4.7,
