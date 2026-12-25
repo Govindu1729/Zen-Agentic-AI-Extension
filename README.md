@@ -25,11 +25,11 @@ zen-agentic-extension/
 │   │   └── webdriver_bidi.rs      # WebDriver BiDi integration
 │   ├── Cargo.toml
 │   └── Cargo.lock
-├── webextension/         # Firefox WebExtension (MV2)
+├── webextension/         # WebExtension (Manifest V3, v0.3.0+)
 │   ├── src/
 │   │   ├── playground/mcp-playground.js   # Interactive MCP tool playground
 │   │   └── inspector/element-inspector.js # AI-native element inspector overlay
-│   ├── background.js     # Native messaging, DOM observer, network monitor
+│   ├── background.js     # Service worker: native messaging, routing, agent loop
 │   ├── content.js        # Page text extraction, DOM snapshots, page actions
 │   ├── sidebar.html/js   # Sidebar UI (chat, tools, consent flows)
 │   ├── icons/            # Toolbar and sidebar icons (the only icon set)

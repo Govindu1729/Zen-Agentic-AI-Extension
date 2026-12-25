@@ -173,6 +173,6 @@ See `native-host/src/mcp_server.rs` for examples of the 19 built-in tools.
 
 ---
 
-**Version**: 0.2.0  
-**Last updated**: 2026-12-25  
+**Version**: 0.3.0  
+**Last updated**: 2026-12-26  
 **License**: MIT

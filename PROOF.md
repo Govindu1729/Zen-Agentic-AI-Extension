@@ -163,6 +163,7 @@ python3 scripts/smoke_test.py         # 32/32 expected
 - Windows/Linux screen capture is implemented behind `cfg` gates but has not been
   runtime-tested on those OSes from this machine.
 - ML is heuristic/rule-based (Phase 1). Transformer models are a roadmap item.
-- The extension is Manifest V2 with a persistent background script. This is
-  required for Zen/Firefox today but is a future migration consideration if
-  Gecko removes MV2 support.
+- The extension is Manifest V3 (since v0.3.0). The background service worker
+  is non-persistent by design: the native messaging port reconnects on demand
+  and the UI polls connection state, so very long agent runs may need a
+  keepalive message if Chrome terminates the worker mid-run.

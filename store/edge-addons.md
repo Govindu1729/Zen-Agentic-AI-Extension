@@ -1,7 +1,7 @@
 # Microsoft Edge Add-ons Submission
 
-**Status: can submit today with the current MV2 build** (Edge still accepts MV2;
-Google's MV3 deadline does not apply, but plan the MV3 port to keep one codebase).
+**Status: can submit today (MV3 build, v0.3.0+)** — one codebase for Chrome,
+Edge, and Firefox/Zen.
 
 ## Account
 

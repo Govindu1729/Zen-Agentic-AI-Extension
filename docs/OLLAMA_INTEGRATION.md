@@ -130,6 +130,6 @@ Then implement the handler in `executeStep()`.
 
 ---
 
-**Version**: 0.2.0  
-**Last updated**: 2026-12-25  
+**Version**: 0.3.0  
+**Last updated**: 2026-12-26  
 **Ollama version**: Tested with 0.1.x
