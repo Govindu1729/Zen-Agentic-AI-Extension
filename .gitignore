@@ -65,3 +65,4 @@ htmlcov/
 
 # SDK build output (dist/ already covered above; keep package-lock for reproducibility)
 !sdk/package-lock.json.openclaw/
+.openclaw/

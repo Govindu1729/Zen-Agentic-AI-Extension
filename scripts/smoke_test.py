@@ -230,9 +230,10 @@ def check_manifest() -> None:
     for size, rel in (manifest.get("icons") or {}).items():
         if not (WEBEXT / rel).exists():
             missing.append(rel)
-    for size, rel in (manifest.get("sidebar_action", {}).get("default_icon") or {}).items():
-        if not (WEBEXT / rel).exists():
-            missing.append(rel)
+    for action_key in ("sidebar_action", "action"):
+        for size, rel in (manifest.get(action_key, {}).get("default_icon") or {}).items():
+            if not (WEBEXT / rel).exists():
+                missing.append(rel)
     panel = manifest.get("sidebar_action", {}).get("default_panel")
     if panel and not (WEBEXT / panel).exists():
         missing.append(panel)

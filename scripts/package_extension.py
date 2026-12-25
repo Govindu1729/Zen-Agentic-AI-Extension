@@ -113,7 +113,7 @@ def main() -> int:
     # 1. Firefox / Zen (signed or unsigned xpi for self-distribution)
     build_firefox(version)
 
-    # 2. Chrome Web Store upload zip (load-unpacked / dev mode today; MV3 required for listing)
+    # 2. Chrome Web Store upload zip (MV3 since v0.3.0; load-unpacked for dev mode)
     build_zip(version, "chrome")
 
     # 3. Generic source zip (AMO source submission fallback / reviewers)
@@ -122,8 +122,8 @@ def main() -> int:
     print(f"\nDone. Artifacts in {DIST.relative_to(ROOT)}/")
     print("\nSubmission notes:")
     print("  - Firefox/AMO: upload the source or xpi; listing text in store/firefox-amo.md")
-    print("  - Chrome Web Store: MV3 migration required before listing; see store/chrome-webstore.md")
-    print("  - Edge Add-ons: same zip as Chrome (MV2 still accepted) — store/edge-addons.md")
+    print("  - Chrome Web Store: MV3 ported in v0.3.0 — listing prep in store/chrome-webstore.md")
+    print("  - Edge Add-ons: same zip as Chrome — store/edge-addons.md")
     return 0
 
 

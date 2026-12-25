@@ -1,16 +1,19 @@
 /**
- * Background script for Zen Agentic AI Extension
+ * Background service worker for Zen Agentic AI Extension (Manifest V3)
  *
  * Handles:
  * - Native messaging connection to Rust host
- * - DOM observation and mutation tracking
- * - Message routing between sidebar and native host
- * - Network request monitoring
+ * - Message routing between sidebar/popup and native host
+ * - Page-context snapshots (content script) as DOM fallback
  * - Agent task execution loop (local, no cloud LLM)
+ *
+ * MV3 notes:
+ * - No persistent DOM/network observers here (service workers can be
+ *   terminated at any time). Network history is served by the native host's
+ *   `list_network_requests` tool; snapshots prefer the content script.
+ * - The native port and pending-request state live in memory; if the worker
+ *   is terminated, the next message reconnects on demand.
  */
-
-// Import agent task runner (must be loaded before this script in manifest)
-// The agent-task-runner.js file defines runAgentTask and abortAgentTask globally
 
 // Native messaging port
 let nativePort = null;
@@ -19,9 +22,6 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 
 // Guard against opening multiple ports when connect is requested repeatedly
 let connecting = false;
-
-// Last state pushed to the sidebar, so we only notify on real transitions
-let lastNotifiedState = null;
 
 // Message queue for when native host is not connected
 const messageQueue = [];
@@ -65,7 +65,9 @@ function connectToNativeHost() {
                 return;
             }
 
-            handleNativeMessage(response);
+            // Unsolicited native messages: nothing to route in MV3 (no
+            // persistent UI handle); log for debugging.
+            console.log('[Zen Agentic] Unsolicited native message:', message);
         });
 
         nativePort.onDisconnect.addListener(() => {
@@ -88,10 +90,6 @@ function connectToNativeHost() {
                 setTimeout(connectToNativeHost, 2000 * reconnectAttempts);
             } else {
                 console.error('[Zen Agentic] Max reconnection attempts reached');
-                notifySidebar({
-                    type: 'error',
-                    message: 'Native host connection failed. Please ensure the native binary is installed.'
-                });
             }
         });
 
@@ -100,33 +98,16 @@ function connectToNativeHost() {
         reconnectAttempts = 0;
         console.log('[Zen Agentic] Connected to native host');
 
-        // Flush message queue
-        while (messageQueue.length > 0 && isConnected) {
-            const msg = messageQueue.shift();
-            sendToNative(msg);
-        }
-
-        // Notify sidebar of connection status (only on transition)
-        notifyConnection('connected');
+        // Flush queued messages now that the port is live
+        flushMessageQueue();
 
     } catch (error) {
         connecting = false;
         console.error('[Zen Agentic] Failed to connect to native host:', error);
         isConnected = false;
-        notifySidebar({
-            type: 'error',
-            message: `Connection failed: ${error.message}`
-        });
+        // No sidebar push: MV3 service workers have no sidebar handle.
+        // The UI polls `ping` for connection status.
     }
-}
-
-/**
- * Notify the sidebar about connection state, but only when it changes.
- */
-function notifyConnection(status) {
-    if (lastNotifiedState === status) return;
-    lastNotifiedState = status;
-    notifySidebar({ type: 'connection', status });
 }
 
 /**
@@ -134,9 +115,17 @@ function notifyConnection(status) {
  */
 function sendToNative(message) {
     if (!isConnected || !nativePort) {
-        console.warn('[Zen Agentic] Not connected, queuing message');
-        messageQueue.push(message);
-        return Promise.reject(new Error('Not connected to native host'));
+        console.warn('[Zen Agentic] Not connected, attempting connect and queuing message');
+        connectToNativeHost();
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => {
+                const idx = messageQueue.indexOf(entry);
+                if (idx !== -1) messageQueue.splice(idx, 1);
+                reject(new Error('Not connected to native host'));
+            }, NATIVE_TIMEOUT_MS);
+            const entry = { message, resolve, reject, timer };
+            messageQueue.push(entry);
+        });
     }
 
     if (!message.id) {
@@ -163,190 +152,26 @@ function sendToNative(message) {
     });
 }
 
-/**
- * Handle messages from native host
- */
-function handleNativeMessage(message) {
-    // Route to appropriate handler based on message type
-    switch (message.type) {
-        case 'screen_capture_frame':
-            // Forward frame data to sidebar
-            notifySidebar(message);
-            break;
-        case 'mcp_tool_result':
-            // Forward tool result to sidebar
-            notifySidebar(message);
-            break;
-        case 'permission_status':
-            // Update permission UI
-            notifySidebar(message);
-            break;
-        default:
-            console.log('[Zen Agentic] Unhandled native message:', message);
-            notifySidebar(message);
+// Flush queued messages once connected (called from connectToNativeHost success path)
+function flushMessageQueue() {
+    while (messageQueue.length > 0 && isConnected) {
+        const entry = messageQueue.shift();
+        clearTimeout(entry.timer);
+        sendToNative(entry.message)
+            .then(entry.resolve)
+            .catch(entry.reject);
     }
 }
 
-/**
- * Send message to sidebar panel
- */
-function notifySidebar(message) {
-    browser.runtime.sendMessage({
-        from: 'background',
-        ...message
-    }).catch((error) => {
-        // Sidebar might not be open, which is fine
-        if (error.message.includes('Could not establish connection')) {
-            // Silently ignore - sidebar not open
-        } else {
-            console.warn('[Zen Agentic] Failed to notify sidebar:', error);
-        }
-    });
+/** Query the active tab (MV3: tabs permission + host_permissions). */
+function getActiveTab() {
+    return browser.tabs
+        .query({ active: true, currentWindow: true })
+        .then((tabs) => {
+            if (!tabs.length) throw new Error('No active tab');
+            return tabs[0];
+        });
 }
-
-/**
- * DOM Observer for tracking page changes
- */
-class DOMObserver {
-    constructor() {
-        this.observer = null;
-        this.pendingMutations = [];
-        this.debounceTimer = null;
-    }
-
-    start() {
-        if (this.observer) return;
-
-        this.observer = new MutationObserver((mutations) => {
-            this.handleMutations(mutations);
-        });
-
-        this.observer.observe(document.documentElement, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            characterData: true,
-            attributeOldValue: true,
-            characterDataOldValue: true
-        });
-
-        console.log('[Zen Agentic] DOM Observer started');
-    }
-
-    stop() {
-        if (this.observer) {
-            this.observer.disconnect();
-            this.observer = null;
-            console.log('[Zen Agentic] DOM Observer stopped');
-        }
-    }
-
-    handleMutations(mutations) {
-        this.pendingMutations.push(...mutations);
-
-        // Debounce mutation reporting
-        clearTimeout(this.debounceTimer);
-        this.debounceTimer = setTimeout(() => {
-            this.reportMutations();
-        }, 500);
-    }
-
-    reportMutations() {
-        if (this.pendingMutations.length === 0) return;
-
-        const summary = {
-            type: 'dom_mutations',
-            timestamp: Date.now(),
-            url: window.location.href,
-            title: document.title,
-            mutationCount: this.pendingMutations.length,
-            mutations: this.pendingMutations.map(m => ({
-                type: m.type,
-                tagName: m.target.tagName,
-                addedNodes: m.addedNodes?.length || 0,
-                removedNodes: m.removedNodes?.length || 0,
-                attributeName: m.attributeName
-            }))
-        };
-
-        // Send to background script
-        browser.runtime.sendMessage(summary).catch(() => {});
-
-        this.pendingMutations = [];
-    }
-
-    getSnapshot() {
-        // Generate a lightweight DOM snapshot
-        return {
-            url: window.location.href,
-            title: document.title,
-            elementCount: document.getElementsByTagName('*').length,
-            interactiveElements: document.querySelectorAll('a, button, input, select, textarea, [role="button"], [onclick]').length
-        };
-    }
-}
-
-// Global DOM observer instance
-const domObserver = new DOMObserver();
-
-/**
- * Network request monitoring
- */
-class NetworkMonitor {
-    constructor() {
-        this.requests = new Map();
-        this.maxRequests = 100;
-    }
-
-    start() {
-        // Listen to webRequest events (requires permission)
-        browser.webRequest?.onCompleted?.addListener((details) => {
-            this.recordRequest(details);
-        }, { urls: ['<all_urls>'] });
-
-        browser.webRequest?.onErrorOccurred?.addListener((details) => {
-            this.recordError(details);
-        }, { urls: ['<all_urls>'] });
-    }
-
-    recordRequest(details) {
-        this.requests.set(details.requestId, {
-            url: details.url,
-            method: details.method,
-            status: details.statusCode,
-            timestamp: details.timeStamp,
-            type: details.type
-        });
-
-        // Trim old requests
-        if (this.requests.size > this.maxRequests) {
-            const firstKey = this.requests.keys().next().value;
-            this.requests.delete(firstKey);
-        }
-    }
-
-    recordError(details) {
-        this.requests.set(details.requestId, {
-            url: details.url,
-            method: details.method,
-            error: details.error,
-            timestamp: details.timeStamp,
-            type: details.type
-        });
-    }
-
-    getRecentRequests(limit = 50, urlFilter = null) {
-        let requests = Array.from(this.requests.values());
-
-        if (urlFilter) {
-            requests = requests.filter(r => r.url.includes(urlFilter));
-        }
-
-        return requests.slice(-limit);
-    }
-}
-
-const networkMonitor = new NetworkMonitor();
 
 /**
  * Message handler from sidebar/content scripts
@@ -378,55 +203,44 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return true; // Keep channel open for async response
 
         case 'get_page_text':
-            browser.tabs.query({ active: true, currentWindow: true })
-                .then((tabs) => {
-                    if (!tabs.length) {
-                        sendResponse({ error: 'No active tab' });
-                        return;
-                    }
-                    return browser.tabs.sendMessage(tabs[0].id, { action: 'get_content' })
-                        .then((content) => sendResponse(content))
-                        .catch((error) => sendResponse({ error: error.message }));
-                })
+            getActiveTab()
+                .then((tab) => browser.tabs.sendMessage(tab.id, { action: 'get_content' }))
+                .then((content) => sendResponse(content))
                 .catch((error) => sendResponse({ error: error.message }));
             return true;
 
         case 'get_dom_snapshot':
-            browser.tabs.query({ active: true, currentWindow: true })
-                .then((tabs) => {
-                    if (!tabs.length) {
-                        sendResponse({ error: 'No active tab' });
-                        return;
-                    }
-                    return browser.tabs.sendMessage(tabs[0].id, { action: 'get_snapshot' })
-                        .then((snapshot) => sendResponse(snapshot))
-                        .catch(() => sendResponse(domObserver.getSnapshot()));
-                })
+            getActiveTab()
+                .then((tab) => browser.tabs.sendMessage(tab.id, { action: 'get_snapshot' }))
+                .then((snapshot) => sendResponse(snapshot))
                 .catch((error) => sendResponse({ error: error.message }));
             return true;
 
         case 'get_network_requests':
-            const requests = networkMonitor.getRecentRequests(
-                message.limit || 50,
-                message.urlFilter
-            );
-            sendResponse(requests);
-            break;
+            // MV3: webRequest blocking is gone; the native host keeps the
+            // network log for MCP tools. Ask it for recent requests.
+            sendToNative({
+                id: `net_${Date.now()}`,
+                method: 'list_network_requests',
+                params: {
+                    limit: message.limit || 50,
+                    url_filter: message.urlFilter || null,
+                },
+            })
+                .then((result) => {
+                    const list = (result && (result.requests || result.data)) || [];
+                    sendResponse(Array.isArray(list) ? list : []);
+                })
+                .catch((error) => sendResponse({ error: error.message }));
+            return true;
 
         case 'toggle_inspector':
         case 'activate_inspector':
         case 'deactivate_inspector':
         case 'get_inspector_state':
-            browser.tabs.query({ active: true, currentWindow: true })
-                .then((tabs) => {
-                    if (!tabs.length) {
-                        sendResponse({ error: 'No active tab' });
-                        return;
-                    }
-                    return browser.tabs.sendMessage(tabs[0].id, { action: message.action })
-                        .then((resp) => sendResponse(resp || { active: false }))
-                        .catch((error) => sendResponse({ error: error.message }));
-                })
+            getActiveTab()
+                .then((tab) => browser.tabs.sendMessage(tab.id, { action: message.action }))
+                .then((resp) => sendResponse(resp || { active: false }))
                 .catch((error) => sendResponse({ error: error.message }));
             return true;
 
@@ -441,37 +255,20 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 page_type: 'type_text',
                 page_navigate: 'navigate',
             }[message.action];
-            browser.tabs.query({ active: true, currentWindow: true })
-                .then((tabs) => {
-                    if (!tabs.length) {
-                        sendResponse({ error: 'No active tab' });
-                        return;
-                    }
-                    return browser.tabs.sendMessage(tabs[0].id, {
-                        action: contentAction,
-                        selector: message.selector,
-                        uid: message.uid,
-                        text: message.text,
-                        url: message.url,
-                    })
-                    .then((resp) => sendResponse(resp))
-                    .catch((error) => sendResponse({
-                        error: `Page action failed (is the page a normal web page? ${error.message})`,
-                    }));
-                })
-                .catch((error) => sendResponse({ error: error.message }));
+            getActiveTab()
+                .then((tab) => browser.tabs.sendMessage(tab.id, {
+                    action: contentAction,
+                    selector: message.selector,
+                    uid: message.uid,
+                    text: message.text,
+                    url: message.url,
+                }))
+                .then((resp) => sendResponse(resp))
+                .catch((error) => sendResponse({
+                    error: `Page action failed (is the page a normal web page? ${error.message})`,
+                }));
             return true;
         }
-
-        case 'start_observing':
-            domObserver.start();
-            sendResponse({ status: 'started' });
-            break;
-
-        case 'stop_observing':
-            domObserver.stop();
-            sendResponse({ status: 'stopped' });
-            break;
 
         // -- Agent task execution (local, step-streaming) -------------------
         case 'run_agent_task': {
@@ -481,29 +278,31 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 break;
             }
 
-            // Stream progress to sidebar
+            // Stream progress back to the UI over runtime messages.
+            // The agent loop can outlive short UI disconnects; handlers
+            // no-op when no listener is present.
             const progressHandler = (step) => {
-                notifySidebar({
+                browser.runtime.sendMessage({
                     type: 'agent_step',
                     taskId: message.taskId,
                     step,
-                });
+                }).catch(() => {});
             };
 
             const doneHandler = (result) => {
-                notifySidebar({
+                browser.runtime.sendMessage({
                     type: 'agent_done',
                     taskId: message.taskId,
                     result,
-                });
+                }).catch(() => {});
             };
 
             const errorHandler = (error) => {
-                notifySidebar({
+                browser.runtime.sendMessage({
                     type: 'agent_error',
                     taskId: message.taskId,
                     error,
-                });
+                }).catch(() => {});
             };
 
             runAgentTask(task, {
@@ -535,19 +334,28 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
 /**
  * Initialize extension
  */
-console.log('[Zen Agentic] Background script initialized');
+console.log('[Zen Agentic] Background service worker initialized (MV3)');
 
-// Auto-connect to native host on startup
-setTimeout(connectToNativeHost, 1000);
-
-// Start network monitoring
-networkMonitor.start();
-
-// Clean up on extension unload
-browser.runtime.onSuspend.addListener(() => {
-    domObserver.stop();
-    if (nativePort) {
-        nativePort.disconnect();
+// Open the sidebar UI on toolbar action click (Zen/Firefox: sidebar API;
+// Chrome fallback: open sidebar.html as a tab so the UI still works).
+browser.action.onClicked.addListener(() => {
+    if (browser.sidebarAction && browser.sidebarAction.open) {
+        browser.sidebarAction.open().catch(() => openUiAsTab());
+    } else {
+        openUiAsTab();
     }
-    console.log('[Zen Agentic] Extension suspended');
 });
+
+function openUiAsTab() {
+    browser.tabs.create({ url: browser.runtime.getURL('sidebar.html') }).catch(() => {});
+}
+
+// Reconnect on demand if the worker was terminated while a port existed
+browser.runtime.onStartup.addListener(() => {
+    isConnected = false;
+    nativePort = null;
+    connecting = false;
+});
+
+// Eagerly connect when the worker boots (best-effort; may be re-created)
+setTimeout(connectToNativeHost, 500);

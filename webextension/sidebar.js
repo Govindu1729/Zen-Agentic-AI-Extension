@@ -458,8 +458,10 @@ async function handleSubmit() {
 }
 
 // Agent task progress handler — listens for step events from background
+// (MV3: events arrive without the `from` marker since the service worker
+// sends bare runtime messages; accept both shapes.)
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (message.from !== 'background') return;
+  if (!message || message.from === 'sidebar') return;
 
   switch (message.type) {
     case 'agent_step':
@@ -797,13 +799,18 @@ sendToBackground('ping')
   })
   .catch(() => {});
 
-// React to connection notifications from background
-browser.runtime.onMessage.addListener((message) => {
-  if (!message || message.from !== 'background') return;
-  if (message.type === 'connection') {
-    updateConnectionStatus(message.status === 'connected');
+// MV3: service workers can terminate at any time, so poll connection
+// state instead of relying on background push notifications.
+async function pollConnection() {
+  try {
+    const resp = await sendToBackground('ping');
+    if (resp && resp.pong) updateConnectionStatus(!!resp.connected);
+  } catch {
+    updateConnectionStatus(false);
   }
-});
+}
+pollConnection();
+setInterval(pollConnection, 5000);
 
 setToolsEnabled(false);
 initConnection();

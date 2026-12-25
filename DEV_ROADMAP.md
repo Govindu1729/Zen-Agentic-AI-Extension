@@ -131,7 +131,7 @@ const testCode = await agent.generateTest('playwright', userActions);
 
 ## Technical Debt to Address
 
-- [ ] Migrate WebExtension to Manifest V3 (background service worker)
+- [x] Migrate WebExtension to Manifest V3 (background service worker) — done in v0.3.0
 - [ ] Add structured logging/telemetry (opt-in, privacy-first)
 - [ ] Implement hot-reload for development workflow
 - [ ] Add comprehensive error boundaries in sidebar

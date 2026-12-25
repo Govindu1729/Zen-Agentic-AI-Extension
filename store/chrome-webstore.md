@@ -1,23 +1,35 @@
 # Chrome Web Store Submission
 
-**Status: BLOCKED — MV3 migration required.** Chrome rejects MV2 extensions for new
-listings (MV2 deprecation: new listings closed, existing MV2 extensions lose support).
-The current manifest uses MV2 with persistent background scripts.
+**Status: MV3 PORTED — ready for listing prep.** The manifest is now
+`manifest_version: 3` (v0.3.0). Chrome rejects MV2 extensions for new listings;
+this build satisfies the MV3 requirements below.
 
-## What must change for MV3
+## MV3 migration — completed in v0.3.0
 
-1. `manifest_version: 3`
-2. `background.scripts` → `background.service_worker` (service workers cannot be
-   persistent; `connectNative` works in SWs but idle termination drops the port —
-   needs keepalive/reconnect logic)
-3. `sidebar_action` has no Chrome equivalent — the sidebar UI must move to an
-   **action popup** (`action.default_popup`) or a dedicated tab/window
-4. `webRequest` permission: Chrome MV3 uses `webRequest` read-only or declarativeNetRequest;
-   verify what background.js uses it for
-5. `<all_urls>` → Chrome review will demand justification + possibly optional
-   host permissions. Consider `activeTab` + optional permissions pattern.
-6. Remote code policy: all code must be bundled (we are — plain JS, no eval, no
-   remote scripts ✓)
+1. ✅ `manifest_version: 3`
+2. ✅ `background.scripts` kept (Firefox/Zen MV3 supports the scripts key; Chrome
+   accepts classic-SW scripts too). Service workers are non-persistent: the
+   native port reconnects on demand, queued messages flush on connect, and the
+   UI polls `ping` for connection state instead of relying on background push.
+3. ✅ `sidebar_action` → `action` (toolbar button). On click the background opens
+   the Zen sidebar via `browser.sidebarAction.open()` where available (Zen/Firefox),
+   falling back to opening `sidebar.html` in a tab (Chrome).
+4. ✅ `webRequest` permission removed. The in-worker NetworkMonitor is gone;
+   the sidebar's network view now calls the native host's `list_network_requests`
+   MCP tool.
+5. ✅ `<all_urls>` moved to `host_permissions` (MV3 split). Still broad — see
+   justification below; consider narrowing to `optional_host_permissions` if
+   reviewers push back.
+6. ✅ Remote code policy: all code is bundled (plain JS, no eval, no remote
+   scripts).
+
+## Remaining risks / review notes
+
+- `connectNative` in a service worker: the port drops when the worker is
+  terminated. Mitigated by on-demand reconnect + message queue, but long agent
+  runs may need a periodic keepalive message if Chrome kills the worker mid-run.
+- HITL confirmation (`agent_confirm_request`) uses `runtime.sendMessage` with a
+  response channel; if the UI is closed the runner fails safe (denies).
 
 ## Submission checklist (once MV3 port exists)
 
@@ -35,12 +47,13 @@ The current manifest uses MV2 with persistent background scripts.
 - `activeTab`, `tabs`: read current tab URL/title for page analysis and agent tasks
 - `storage`: save user settings and RAG preferences locally
 - `nativeMessaging`: communicate with the local Rust native host (MCP server)
-- `webRequest`: monitor network activity for the network-inspection feature
-- `<all_urls>`: the agent operates on the page the user is viewing; user initiates
-  every action with an approval prompt (HITL)
+- `host_permissions: <all_urls>`: the agent operates on the page the user is
+  viewing; user initiates every action with an approval prompt (HITL)
 
-## Interim distribution (before MV3)
+## Distribution
 
 - **Chrome Developer Mode**: users load `dist/zen-agentic-ai-<v>-chrome.zip`
   unpacked from chrome://extensions — fine for beta testers
-- **Edge Add-ons**: accepts MV2 for now (see edge-addons.md)
+- **Edge Add-ons**: accepts MV3 (see edge-addons.md)
+- **Firefox/AMO + Zen**: same MV3 manifest works (Firefox MV3 supported since
+  Firefox 109; `browser_specific_settings.gecko` retained for the add-on ID)
