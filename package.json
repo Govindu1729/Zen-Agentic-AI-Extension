@@ -1,0 +1,14 @@
+{
+  "name": "zen-extension-dev",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Dev tooling for the Zen Agentic AI extension repo root (UI wiring verification). The shipped extension lives in webextension/ with its own package.json.",
+  "scripts": {
+    "verify-wiring": "python3 scripts/verify_ui_wiring.py",
+    "smoke": "python3 scripts/smoke_test.py"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "acorn": "^8.19.2"
+  }
+}

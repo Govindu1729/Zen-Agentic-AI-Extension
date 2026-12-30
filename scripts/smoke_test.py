@@ -196,6 +196,22 @@ def check_ml() -> None:
         record("ML jsonrpc protocol", False, repr(exc))
 
 
+def check_ui_wiring() -> None:
+    """Run scripts/verify_ui_wiring.py and fold its result into the summary."""
+    script = ROOT / "scripts" / "verify_ui_wiring.py"
+    if not script.exists():
+        record("UI wiring script exists", False, str(script))
+        return
+    proc = subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, timeout=120
+    )
+    detail = ""
+    if proc.returncode != 0:
+        fails = [l.strip() for l in proc.stdout.splitlines() if "[FAIL]" in l]
+        detail = "; ".join(fails)[:200] or proc.stderr[:200]
+    record("UI wiring (DOM ids, helper calls, module refs)", proc.returncode == 0, detail)
+
+
 def check_js() -> None:
     files = [
         WEBEXT / "background.js",
@@ -382,6 +398,8 @@ def main() -> int:
     check_js()
     print("\n[manifest]")
     check_manifest()
+    print("\n[UI wiring]")
+    check_ui_wiring()
 
     failed = [r for r in results if r[0] == FAIL]
     print("\n=== summary ===")

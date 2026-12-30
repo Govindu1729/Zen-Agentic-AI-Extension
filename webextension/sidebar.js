@@ -813,4 +813,3 @@ pollConnection();
 setInterval(pollConnection, 5000);
 
 setToolsEnabled(false);
-initConnection();
