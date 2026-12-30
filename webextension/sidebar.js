@@ -364,6 +364,10 @@ btnNetwork.addEventListener('click', async () => {
   addMessage('Fetching network requests...', 'system');
   try {
     const reqs = await sendToBackground('get_network_requests', { limit: 20 });
+    if (reqs && reqs.error) {
+      addMessage(reqs.error, 'error');
+      return;
+    }
     if (!reqs || !reqs.length) {
       addMessage('No recent network requests found.', 'assistant');
       return;

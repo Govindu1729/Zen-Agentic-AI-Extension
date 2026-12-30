@@ -245,7 +245,13 @@ async fn handle_message(
                 arguments: args_map,
             };
 
-            let dom_state = serde_json::json!({});
+            // The extension injects live page context (dom_state) with each
+            // call_mcp_tool request, because the host process has no DOM
+            // access. Fall back to empty state for direct/CLI clients.
+            let dom_state = params
+                .get("dom_state")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
             let network_log = serde_json::json!({});
 
             match state_guard.mcp_server.execute_tool(&tool_call, &dom_state, &network_log).await {

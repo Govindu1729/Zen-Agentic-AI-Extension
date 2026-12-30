@@ -458,6 +458,14 @@ impl MlBridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, OnceLock};
+
+    /// Serializes tests that mutate the process-wide ZEN_AGENTIC_PYTHON env
+    /// var (Rust runs tests in parallel threads; env vars are shared state).
+    fn env_lock() -> &'static Mutex<()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+    }
 
     #[test]
     fn test_request_serialization() {
@@ -482,6 +490,7 @@ mod tests {
 
     #[test]
     fn test_resolve_python_prefers_configured_absolute_path() {
+        let _guard = env_lock().lock().unwrap_or_else(|e| e.into_inner());
         // Use this test executable's own directory trick is overkill; instead
         // verify the env-override path returns something sane.
         std::env::set_var("ZEN_AGENTIC_PYTHON", "/nonexistent/python");
@@ -494,6 +503,7 @@ mod tests {
 
     #[test]
     fn test_resolve_python_finds_system_python() {
+        let _guard = env_lock().lock().unwrap_or_else(|e| e.into_inner());
         std::env::remove_var("ZEN_AGENTIC_PYTHON");
         let bridge = MlBridge::new(MlBridgeConfig::default());
         // On any dev/CI machine running these tests, Python must exist.

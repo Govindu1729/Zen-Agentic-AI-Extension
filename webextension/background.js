@@ -174,6 +174,27 @@ function getActiveTab() {
 }
 
 /**
+ * Build a dom_state object from the active tab's content script so that
+ * DOM-dependent MCP tools (take_snapshot, extract_page_content, get_tab_info,
+ * find_element, …) have live page data. The native host itself has no DOM
+ * access, so the extension must inject it. Best-effort: browser-internal
+ * pages (about:, chrome:) have no content script — tools then see empty
+ * state, same as before.
+ */
+function buildDomState() {
+    return getActiveTab()
+        .then((tab) => browser.tabs.sendMessage(tab.id, { action: 'get_snapshot' }))
+        .then((snap) => ({
+            url: snap.url || null,
+            title: snap.title || null,
+            text_content: snap.text || '',
+            elements: snap.interactiveElements || [],
+            element_count: snap.elementCount || 0,
+        }))
+        .catch(() => ({}));
+}
+
+/**
  * Message handler from sidebar/content scripts
  */
 browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -196,11 +217,22 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse({ status: 'disconnected' });
             break;
 
-        case 'send_to_native':
-            sendToNative(message.data || {})
-                .then((result) => sendResponse({ success: true, result }))
-                .catch((error) => sendResponse({ success: false, error: error.message }));
+        case 'send_to_native': {
+            const data = message.data || {};
+            // Inject live page context for MCP tool calls so DOM-dependent
+            // tools work; the native host has no DOM access of its own.
+            if (data.method === 'call_mcp_tool') {
+                buildDomState()
+                    .then((domState) => sendToNative({ ...data, dom_state: domState }))
+                    .then((result) => sendResponse({ success: true, result }))
+                    .catch((error) => sendResponse({ success: false, error: error.message }));
+            } else {
+                sendToNative(data)
+                    .then((result) => sendResponse({ success: true, result }))
+                    .catch((error) => sendResponse({ success: false, error: error.message }));
+            }
             return true; // Keep channel open for async response
+        }
 
         case 'get_page_text':
             getActiveTab()
@@ -217,22 +249,15 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return true;
 
         case 'get_network_requests':
-            // MV3: webRequest blocking is gone; the native host keeps the
-            // network log for MCP tools. Ask it for recent requests.
-            sendToNative({
-                id: `net_${Date.now()}`,
-                method: 'list_network_requests',
-                params: {
-                    limit: message.limit || 50,
-                    url_filter: message.urlFilter || null,
-                },
-            })
-                .then((result) => {
-                    const list = (result && (result.requests || result.data)) || [];
-                    sendResponse(Array.isArray(list) ? list : []);
-                })
-                .catch((error) => sendResponse({ error: error.message }));
-            return true;
+            // MV3 removed blocking webRequest from extensions, and nothing
+            // currently feeds the native host's network log. Report this
+            // honestly instead of returning a silently-empty list.
+            sendResponse({
+                error: 'Network monitoring is unavailable in Manifest V3. '
+                     + 'Use the browser DevTools Network panel, or the native '
+                     + 'host list_network_requests tool once a feed is wired up.',
+            });
+            break;
 
         case 'toggle_inspector':
         case 'activate_inspector':
