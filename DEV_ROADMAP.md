@@ -135,7 +135,9 @@ const testCode = await agent.generateTest('playwright', userActions);
 - [ ] Add structured logging/telemetry (opt-in, privacy-first)
 - [ ] Implement hot-reload for development workflow
 - [ ] Add comprehensive error boundaries in sidebar
-- [ ] Write integration tests for native messaging round-trip
+- [x] Write integration tests for native messaging round-trip — direct protocol
+  tests in smoke_test.py + `scripts/verify_ui_wiring.py` (AST-based UI wiring,
+  wired into smoke test, 33/33)
 
 ---
 
