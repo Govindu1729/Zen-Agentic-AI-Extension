@@ -795,13 +795,24 @@ function setSessionStatus(text, kind = 'system') {
   sessionStatus.textContent = text;
 }
 
+/** Update the Record button's Lucide glyph (circle ↔ square) and label. */
+function setSessionRecordButtonUI(recording) {
+  if (!btnSessionRecord) return;
+  const iconEl = btnSessionRecord.querySelector('.ui-icon');
+  const labelEl = btnSessionRecord.querySelector('.btn-label');
+  if (iconEl && window.ZenIcons) {
+    window.ZenIcons.set(iconEl, recording ? 'square' : 'circle');
+  }
+  if (labelEl) {
+    labelEl.textContent = recording ? 'Stop Recording' : 'Start Recording';
+  }
+}
+
 async function refreshSessionStatus() {
   try {
     const st = await sendToBackground('session_status');
     sessionRecording = !!st.recording;
-    if (btnSessionRecord) {
-      btnSessionRecord.textContent = sessionRecording ? '⏹ Stop Recording' : '⏺ Start Recording';
-    }
+    setSessionRecordButtonUI(sessionRecording);
     if (sessionRecording) {
       setSessionStatus(`Recording… ${st.eventCount} events so far (started ${new Date(st.startedAt).toLocaleTimeString()})`, 'system');
     }
@@ -828,9 +839,7 @@ if (btnSessionRecord) {
         setSessionStatus(`Recording started on ${resp.session.recordingUrl}`, 'success');
       }
       sessionRecording = !sessionRecording;
-      if (btnSessionRecord) {
-        btnSessionRecord.textContent = sessionRecording ? '⏹ Stop Recording' : '⏺ Start Recording';
-      }
+      setSessionRecordButtonUI(sessionRecording);
     } catch (err) {
       setSessionStatus(`Session error: ${err.message}`, 'error');
     }

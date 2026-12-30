@@ -21,13 +21,13 @@ Compiles cleanly for the host platform. The same Cargo project contains
 crates) and Linux (X11 via `x11` crate, Wayland via `wayland-client`), so it is
 buildable on all three platforms from one source tree.
 
-## 2. Automated smoke test — 34/34 checks passed
+## 2. Automated smoke test — 35/35 checks passed
 
 ```
 $ python3 scripts/smoke_test.py
 ...
 === summary ===
-34/34 checks passed
+35/35 checks passed
 All checks passed.
 ```
 
@@ -44,8 +44,12 @@ The smoke test exercises, without a browser:
 - Every JS file parses (`node --check`): background, sidebar, content,
   session-recorder, element-inspector, mcp-playground.
 - **UI wiring** (`scripts/verify_ui_wiring.py`, acorn AST): every
-  `getElementById` target exists in sidebar.html, every called helper
-  resolves, every shipped module is referenced.
+  `getElementById` target exists in sidebar.html (37), every called helper
+  resolves (162 declared names), every shipped module is referenced, and all
+  17 `data-icon` glyph names exist in `src/ui-icons.js`.
+- **Brand assets**: `assets/brand/logo-mark.svg` rendered to 16/32/48/96/128
+  PNGs; `store/assets/` promo files match CWS specs (440×280, 1400×560);
+  manifest includes 128px icon for the store listing.
 - `manifest.json` is valid and every referenced file exists; native host manifest
   name/type/extension-id all match.
 
@@ -122,7 +126,7 @@ $ ./scripts/install.sh --release
 === Zen Agentic Extension Installer (Darwin) ===
 ✓ Binary: .../native-host/target/release/zen-agentic-native
 ✓ Manifest written: ~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_native.json
-✓ Smoke test passed (34/34)
+✓ Smoke test passed (35/35)
 === Installation Complete ===
 ```
 
@@ -155,7 +159,7 @@ git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
 ./scripts/install.sh --release        # macOS / Linux
 # Windows: powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
-python3 scripts/smoke_test.py         # 34/34 expected
+python3 scripts/smoke_test.py         # 35/35 expected
 ```
 
 ## Known limitations (honest status)

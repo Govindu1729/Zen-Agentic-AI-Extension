@@ -1,5 +1,7 @@
 # Zen Agentic Extension
 
+![Zen Agentic AI — agentic AI for Zen Browser](assets/brand/readme-banner.png)
+
 An agentic AI WebExtension for Zen Browser integrating Model Context Protocol (MCP), Native Messaging, and Local Machine Learning.
 
 ## Architecture Overview
@@ -48,6 +50,7 @@ zen-agentic-extension/
 │   │   └── cli.ts        # zen-agentic-sdk CLI (ping/tools/call/generate-types)
 │   ├── test/run.js       # 9 tests against the live native host
 │   └── package.json
+├── assets/brand/         # Logo mark, README banner, store promo SVG/PNG sources
 ├── docs/                 # Documentation
 │   ├── ARCHITECTURE.md
 │   ├── setup-guide.md
@@ -60,7 +63,7 @@ zen-agentic-extension/
 │   ├── install.sh        # macOS + Linux installer
 │   ├── install-macos.sh
 │   ├── install-windows.ps1
-│   ├── smoke_test.py     # 32-check end-to-end smoke test
+│   ├── smoke_test.py     # 35-check end-to-end smoke test
 │   └── doctor.py         # 13-check self-diagnosis (platform, deps, native host, ML, extension)
 ├── cli/                  # Token-efficient agent CLI (wraps the SDK)
 │   ├── zen.js            # zen ping|tools|schema|extract|links|search|store|ask|click|scroll
@@ -204,6 +207,10 @@ Done in this release (v0.4.0): Manifest V3 port, live page-context injection for
 
 MIT License - See LICENSE file for details
 
+### Third-party assets
+
+- **Lucide icons** (sidebar UI glyphs, inlined in `webextension/src/ui-icons.js`) — ISC License, https://lucide.dev
+
 ## Contributing
 
 This is an architectural blueprint implementation. Contributions welcome for:
@@ -216,6 +223,7 @@ This is an architectural blueprint implementation. Contributions welcome for:
 
 ## Recent Improvements
 
+- **Visual identity (v0.4.0)**: new agent-node logo mark (charcoal + indigo→teal gradient), full icon set (16/32/48/96/128 incl. CWS-compliant 128px artwork with transparent padding), README banner, store promo assets (`store/assets/`: small 440×280 + marquee 1400×560), and 17 inline Lucide glyphs replacing emoji across the sidebar (records, tabs, tool buttons). Sources + regeneration steps in `assets/brand/`.
 - **Session recording & replay (Phase 2.1, v0.4.0)**: record clicks, input, navigation, and DOM-mutation summaries per page; export a portable `.zen-session` file for bug reproductions; import and step through events with timeline view. Privacy-first: sessions stay local, password values never recorded, mutations stored as capped summaries. New "Sessions" tab in the sidebar.
 - **Manifest V3 port (v0.3.0)**: service-worker-safe background (on-demand native reconnect, queued-message flush, UI connection polling), `action` button replaces `sidebar_action`, `<all_urls>` moved to `host_permissions`, blocking `webRequest` removed with an honest fallback message. One codebase for Chrome, Edge, and Firefox/Zen.
 - **Live page context for MCP tools**: `call_mcp_tool` requests carry an injected `dom_state` snapshot from the content script, so `take_snapshot`, `get_tab_info`, `extract_page_content`, and friends return real page data instead of nulls.

@@ -28,7 +28,18 @@
         header {
             padding: 16px;
             border-bottom: 1px solid #e0e0e0;
-            background: white;
+            background: linear-gradient(180deg, #f7f8fd 0%, #ffffff 100%);
+            position: relative;
+        }
+
+        header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #5b6ef5, #2dd4bf);
         }
 
         h1 {
@@ -86,6 +97,36 @@
         .tool-btn:disabled {
             opacity: 0.5;
             cursor: not-allowed;
+        }
+
+        /* Inline Lucide glyphs (webextension/src/ui-icons.js) */
+        .ui-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 14px;
+            height: 14px;
+            margin-right: 4px;
+            flex-shrink: 0;
+            vertical-align: -2px;
+        }
+
+        .ui-icon svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .tool-btn,
+        .tab-btn,
+        .small-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tab-btn.active .ui-icon {
+            color: #1976d2;
         }
 
         .chat {
@@ -259,7 +300,7 @@
 <body>
     <div class="container">
         <header>
-            <h1>🤖 Zen Agentic AI</h1>
+            <h1><img src="icons/icon-32.png" alt="" width="20" height="20" style="vertical-align: -4px; margin-right: 6px;">Zen Agentic AI</h1>
             <div class="connection-status">
                 <span class="status-dot" id="connectionStatus"></span>
                 <span class="status-text" id="statusText">Disconnected</span>
@@ -267,33 +308,33 @@
         </header>
 
         <div class="tabs">
-            <button class="tab-btn active" id="tabChat">💬 Chat</button>
-            <button class="tab-btn" id="tabSessions">⏺ Sessions</button>
-            <button class="tab-btn" id="tabPlayground">🧪 Playground</button>
-            <button class="tab-btn" id="tabInspector">🔍 Inspector</button>
+            <button class="tab-btn active" id="tabChat"><span class="ui-icon" data-icon="message-square"></span>Chat</button>
+            <button class="tab-btn" id="tabSessions"><span class="ui-icon" data-icon="circle-dot"></span>Sessions</button>
+            <button class="tab-btn" id="tabPlayground"><span class="ui-icon" data-icon="flask-conical"></span>Playground</button>
+            <button class="tab-btn" id="tabInspector"><span class="ui-icon" data-icon="scan-search"></span>Inspector</button>
         </div>
 
         <div class="allowlist-panel" id="allowlistPanel">
             <strong style="font-size: 12px;">Consent allowlist</strong>
             <div id="allowlistInfo"></div>
             <div style="margin-top: 8px; display: flex; gap: 8px;">
-                <button class="small-btn" id="btnExportAudit">⬇ Export audit log</button>
+                <button class="small-btn" id="btnExportAudit"><span class="ui-icon" data-icon="download"></span>Export audit log</button>
             </div>
         </div>
 
         <!-- Chat tab -->
         <div class="tab-view active" id="chatView">
             <div class="tools">
-                <button class="tool-btn" id="btnSnapshot" disabled>📸 Snapshot</button>
-                <button class="tool-btn" id="btnNetwork" disabled>🌐 Network</button>
-                <button class="tool-btn" id="btnAnalyze" disabled>📊 Analyze</button>
-                <button class="tool-btn" id="btnScreenCapture" disabled>🖥️ Screen</button>
+                <button class="tool-btn" id="btnSnapshot" disabled><span class="ui-icon" data-icon="camera"></span>Snapshot</button>
+                <button class="tool-btn" id="btnNetwork" disabled><span class="ui-icon" data-icon="globe"></span>Network</button>
+                <button class="tool-btn" id="btnAnalyze" disabled><span class="ui-icon" data-icon="bar-chart-3"></span>Analyze</button>
+                <button class="tool-btn" id="btnScreenCapture" disabled><span class="ui-icon" data-icon="monitor"></span>Screen</button>
             </div>
             <div class="tools-row2">
-                <button class="tool-btn" id="btnClick" disabled>👆 Click</button>
-                <button class="tool-btn" id="btnType" disabled>⌨️ Type</button>
-                <button class="tool-btn" id="btnGo" disabled>🔗 Go to URL</button>
-                <button class="tool-btn" id="btnAllowlist" disabled>🛡️ Allowlist</button>
+                <button class="tool-btn" id="btnClick" disabled><span class="ui-icon" data-icon="mouse-pointer-click"></span>Click</button>
+                <button class="tool-btn" id="btnType" disabled><span class="ui-icon" data-icon="keyboard"></span>Type</button>
+                <button class="tool-btn" id="btnGo" disabled><span class="ui-icon" data-icon="link"></span>Go to URL</button>
+                <button class="tool-btn" id="btnAllowlist" disabled><span class="ui-icon" data-icon="shield"></span>Allowlist</button>
             </div>
 
             <div class="chat" id="chatMessages">
@@ -313,10 +354,10 @@
                 <p style="margin-top: 8px;">Record clicks, input, navigation and DOM activity on this page. Export as a portable <code>.zen-session</code> file to share bug reproductions, then replay step-by-step with commentary.</p>
             </div>
             <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
-                <button class="tool-btn" id="btnSessionRecord" disabled>⏺ Start Recording</button>
-                <button class="tool-btn" id="btnSessionExport" disabled>⬇ Export .zen-session</button>
-                <button class="tool-btn" id="btnSessionImport" disabled>⬆ Import &amp; Replay</button>
-                <button class="tool-btn" id="btnSessionClear" disabled>🗑 Clear Stored Session</button>
+                <button class="tool-btn" id="btnSessionRecord" disabled><span class="ui-icon" data-icon="circle"></span><span class="btn-label">Start Recording</span></button>
+                <button class="tool-btn" id="btnSessionExport" disabled><span class="ui-icon" data-icon="download"></span>Export .zen-session</button>
+                <button class="tool-btn" id="btnSessionImport" disabled><span class="ui-icon" data-icon="upload"></span>Import &amp; Replay</button>
+                <button class="tool-btn" id="btnSessionClear" disabled><span class="ui-icon" data-icon="trash-2"></span>Clear Stored Session</button>
             </div>
             <div id="sessionStatus" class="message system" style="margin-top: 12px; display: none;"></div>
             <div id="sessionReplay" style="margin-top: 12px; display: none;">
@@ -339,11 +380,12 @@
                 <strong>Visual Element Inspector</strong>
                 <p style="margin-top: 8px;">Highlights elements on the page with UIDs. Hover to preview, click to inspect.</p>
             </div>
-            <button class="tool-btn" id="btnToggleInspector" style="width: 100%; margin-top: 8px;">🔍 Toggle Inspector Overlay</button>
+            <button class="tool-btn" id="btnToggleInspector" style="width: 100%; margin-top: 8px;"><span class="ui-icon" data-icon="scan"></span>Toggle Inspector Overlay</button>
             <div id="inspectorStatus" class="message system" style="margin-top: 12px; display: none;"></div>
         </div>
     </div>
 
+    <script src="src/ui-icons.js"></script>
     <script src="src/playground/mcp-playground.js"></script>
     <script src="sidebar.js"></script>
 </body>

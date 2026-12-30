@@ -13,6 +13,7 @@ Checks:
      known global, or imported module global). Uses Node's own parser for
      scope-accurate analysis.
   3. Every shipped JS module is referenced from manifest.json or sidebar.html.
+  4. Every data-icon name in sidebar.html exists in src/ui-icons.js.
 
 Usage: python3 scripts/verify_ui_wiring.py
 Requires: node
@@ -215,11 +216,32 @@ def check_module_references() -> None:
         print(f"  [ok] all shipped JS modules are referenced")
 
 
+# ---------------------------------------------------------------- check 4
+def check_icon_names() -> None:
+    html = (WEBEXT / "sidebar.html").read_text()
+    icons_js = (WEBEXT / "src" / "ui-icons.js").read_text()
+    wanted = set(re.findall(r'data-icon="([^"]+)"', html))
+    # PATHS keys are the 4-space-indented object entries (quoted when dashed).
+    defined = set()
+    for line in icons_js.splitlines():
+        m = re.match(r"^    (?:'([a-z0-9-]+)'|([a-z0-9-]+)):", line)
+        if m:
+            defined.add(m.group(1) or m.group(2))
+    missing = sorted(wanted - defined)
+    unused = sorted(defined - wanted)
+    if missing:
+        fail("icon names", f"data-icon names missing from ui-icons.js: {missing}")
+    else:
+        extra = f" (unused: {unused})" if unused else ""
+        print(f"  [ok] {len(wanted)} data-icon glyphs defined{extra}")
+
+
 def main() -> int:
     print("=== UI wiring verification ===")
     check_dom_ids()
     check_helper_calls()
     check_module_references()
+    check_icon_names()
     if FAILURES:
         print("\n=== FAILURES ===")
         for f in FAILURES:

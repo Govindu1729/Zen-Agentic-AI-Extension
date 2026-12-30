@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 560" width="1400" height="560">
+  <!-- Chrome Web Store marquee 1400x560. No text, half-size safe. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b2130"/>
+      <stop offset="0.55" stop-color="#111620"/>
+      <stop offset="1" stop-color="#0b0e14"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5b6ef5" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#5b6ef5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b6ef5"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="560" fill="url(#bg)"/>
+  <circle cx="340" cy="280" r="420" fill="url(#glowA)"/>
+  <circle cx="1120" cy="430" r="420" fill="url(#glowB)"/>
+
+  <!-- orbit rings around the mark -->
+  <circle cx="340" cy="280" r="248" fill="none" stroke="url(#grad)" stroke-opacity="0.22" stroke-width="2"/>
+  <circle cx="340" cy="280" r="320" fill="none" stroke="url(#grad)" stroke-opacity="0.12" stroke-width="2"/>
+  <circle cx="340" cy="280" r="392" fill="none" stroke="url(#grad)" stroke-opacity="0.06" stroke-width="2"/>
+
+  <!-- logo mark, 2.4x -->
+  <g transform="translate(186.4 136.4) scale(2.4)">
+    <rect x="16" y="16" width="96" height="96" rx="22" fill="#12161f"/>
+    <rect x="17" y="17" width="94" height="94" rx="21" fill="none" stroke="#faf9f7" stroke-opacity="0.14" stroke-width="1.5"/>
+    <circle cx="64" cy="64" r="26" fill="none" stroke="url(#grad)" stroke-width="8"/>
+    <circle cx="64" cy="64" r="11" fill="url(#grad)"/>
+    <circle cx="82.4" cy="45.6" r="7" fill="#faf9f7"/>
+    <circle cx="45.6" cy="82.4" r="7" fill="#faf9f7"/>
+  </g>
+
+  <!-- agent network constellation on the right -->
+  <g stroke="url(#grad)" stroke-linecap="round">
+    <line x1="760" y1="200" x2="930" y2="150" stroke-width="2.5" stroke-opacity="0.45"/>
+    <line x1="760" y1="200" x2="900" y2="320" stroke-width="2.5" stroke-opacity="0.4"/>
+    <line x1="930" y1="150" x2="1090" y2="250" stroke-width="2.5" stroke-opacity="0.45"/>
+    <line x1="900" y1="320" x2="1090" y2="250" stroke-width="2.5" stroke-opacity="0.4"/>
+    <line x1="900" y1="320" x2="1040" y2="430" stroke-width="2.5" stroke-opacity="0.35"/>
+    <line x1="1090" y1="250" x2="1260" y2="180" stroke-width="2.5" stroke-opacity="0.4"/>
+    <line x1="1090" y1="250" x2="1210" y2="380" stroke-width="2.5" stroke-opacity="0.35"/>
+  </g>
+  <g>
+    <circle cx="760" cy="200" r="9" fill="#5b6ef5"/>
+    <circle cx="930" cy="150" r="12" fill="#6f7ef6"/>
+    <circle cx="900" cy="320" r="8" fill="#2dd4bf"/>
+    <circle cx="1090" cy="250" r="14" fill="url(#grad)"/>
+    <circle cx="1040" cy="430" r="8" fill="#2dd4bf"/>
+    <circle cx="1260" cy="180" r="9" fill="#5b6ef5"/>
+    <circle cx="1210" cy="380" r="7" fill="#faf9f7" fill-opacity="0.85"/>
+  </g>
+</svg>

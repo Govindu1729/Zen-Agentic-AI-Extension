@@ -219,6 +219,7 @@ def check_js() -> None:
         WEBEXT / "content.js",
         WEBEXT / "session-recorder.js",
         WEBEXT / "agent-task-runner.js",
+        WEBEXT / "src" / "ui-icons.js",
         WEBEXT / "src" / "playground" / "mcp-playground.js",
         WEBEXT / "src" / "inspector" / "element-inspector.js",
     ]

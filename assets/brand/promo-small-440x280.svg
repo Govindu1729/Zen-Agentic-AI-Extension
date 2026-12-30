@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 280" width="440" height="280">
+  <!-- Chrome Web Store small promo tile 440x280. No text (CWS best practice),
+       survives half-size, light-gray-background safe. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1c2230"/>
+      <stop offset="1" stop-color="#0c1017"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#5b6ef5" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#5b6ef5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowB" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b6ef5"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+  </defs>
+  <rect width="440" height="280" fill="url(#bg)"/>
+  <circle cx="330" cy="40" r="230" fill="url(#glowA)"/>
+  <circle cx="80" cy="270" r="210" fill="url(#glowB)"/>
+  <!-- faint orbit rings -->
+  <circle cx="220" cy="140" r="118" fill="none" stroke="url(#grad)" stroke-opacity="0.18" stroke-width="1.5"/>
+  <circle cx="220" cy="140" r="158" fill="none" stroke="url(#grad)" stroke-opacity="0.10" stroke-width="1.5"/>
+  <!-- logo mark, centred, artwork 96 units scaled to ~150px -->
+  <g transform="translate(164 68) scale(1.17)">
+    <rect x="16" y="16" width="96" height="96" rx="22" fill="#12161f"/>
+    <rect x="17" y="17" width="94" height="94" rx="21" fill="none" stroke="#faf9f7" stroke-opacity="0.14" stroke-width="1.5"/>
+    <circle cx="64" cy="64" r="26" fill="none" stroke="url(#grad)" stroke-width="8"/>
+    <circle cx="64" cy="64" r="11" fill="url(#grad)"/>
+    <circle cx="82.4" cy="45.6" r="7" fill="#faf9f7"/>
+    <circle cx="45.6" cy="82.4" r="7" fill="#faf9f7"/>
+  </g>
+</svg>

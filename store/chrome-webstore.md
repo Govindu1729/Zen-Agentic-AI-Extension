@@ -31,13 +31,16 @@ this build satisfies the MV3 requirements below.
 - HITL confirmation (`agent_confirm_request`) uses `runtime.sendMessage` with a
   response channel; if the UI is closed the runner fails safe (denies).
 
-## Submission checklist (once MV3 port exists)
+## Submission checklist (MV3 build ready, v0.4.0)
 
 - [ ] Developer account: https://chrome.google.com/webstore/devconsole ($5 one-time)
 - [ ] Privacy policy URL (required)
 - [ ] Single purpose description
 - [ ] Permission justification text for each permission (see below)
-- [ ] Screenshots (1280x800 or 640x400, 1-5) + promo tile
+- [x] **Store icon 128x128** — `store/assets/icon-128.png` (manifest includes `icons.icon-128`)
+- [x] **Small promo tile 440x280** — `store/assets/promo-small-440x280.png`
+- [x] **Marquee 1400x560** — `store/assets/promo-marquee-1400x560.png`
+- [ ] Screenshots 1280x800 or 640x400 (1-5) — ⏳ pending capture in Zen Browser
 - [ ] YouTube/video demo link is often requested for agentic/automation extensions
 - [ ] Data safety form: no data collected, no selling, no processing beyond app function
       — but disclose localhost Ollama calls if applicable
