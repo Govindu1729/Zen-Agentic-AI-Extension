@@ -6,7 +6,7 @@ An agentic AI WebExtension for Zen Browser integrating Model Context Protocol (M
 
 This project bridges Zen Browser (Firefox fork) with local AI agents through a modular architecture:
 
-- **WebExtension**: Vanilla-JS sidebar UI (chat, MCP Playground, element inspector) using the Firefox WebExtensions API
+- **WebExtension**: Vanilla-JS sidebar UI (chat, MCP Playground, element inspector, session recording) using the WebExtensions API (Manifest V3)
 - **Native Host**: Rust binary handling IPC, screen capture, and the MCP server
 - **ML Backend**: Python subprocess (stdlib-only) for NLP, embeddings, and Agentic RAG
 - **MCP Integration**: 19 standardised tools for Claude Desktop, Cursor, VS Code, Copilot, and other MCP clients (see [docs/MCP_CLIENT_INTEGRATION.md](docs/MCP_CLIENT_INTEGRATION.md) for setup)
@@ -25,13 +25,14 @@ zen-agentic-extension/
 │   │   └── webdriver_bidi.rs      # WebDriver BiDi integration
 │   ├── Cargo.toml
 │   └── Cargo.lock
-├── webextension/         # WebExtension (Manifest V3, v0.3.0+)
+├── webextension/         # WebExtension (Manifest V3, v0.4.0)
 │   ├── src/
 │   │   ├── playground/mcp-playground.js   # Interactive MCP tool playground
 │   │   └── inspector/element-inspector.js # AI-native element inspector overlay
-│   ├── background.js     # Service worker: native messaging, routing, agent loop
+│   ├── background.js     # Service worker: native messaging, routing, agent loop, session store
 │   ├── content.js        # Page text extraction, DOM snapshots, page actions
-│   ├── sidebar.html/js   # Sidebar UI (chat, tools, consent flows)
+│   ├── session-recorder.js # Session recording content script (Phase 2.1)
+│   ├── sidebar.html/js   # Sidebar UI (chat, tools, consent flows, sessions tab)
 │   ├── icons/            # Toolbar and sidebar icons (the only icon set)
 │   ├── manifest.json
 │   └── package.json
@@ -195,9 +196,9 @@ Create `~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_nativ
 1. **Make extension permanent**: `npx web-ext sign` (requires Mozilla developer account)
 2. **Cross-platform screen capture**: implement DXGI (Windows) and X11/Wayland (Linux) — macOS CoreGraphics works today
 3. **ML upgrades**: swap heuristic NLP for local sentence-transformers embeddings (see DEV_ROADMAP.md)
-4. **Manifest V3 migration**: track Gecko's MV3 timeline and plan the port
+4. **Phase 2.2/2.3**: VS Code pairing and automated test generation from recorded sessions (see DEV_ROADMAP.md)
 
-Done in this release: human-in-the-loop confirmation flows, 19-tool MCP catalog wired to the live RAG backend, cross-OS installers, CI matrix, and a 32-check smoke test.
+Done in this release (v0.4.0): Manifest V3 port, live page-context injection for MCP tools, session recording & replay (Phase 2.1), AST-based UI wiring verification, human-in-the-loop confirmation flows, 19-tool MCP catalog wired to the live RAG backend, cross-OS installers, CI matrix, and a 34-check smoke test.
 
 ## License
 
@@ -215,6 +216,10 @@ This is an architectural blueprint implementation. Contributions welcome for:
 
 ## Recent Improvements
 
+- **Session recording & replay (Phase 2.1, v0.4.0)**: record clicks, input, navigation, and DOM-mutation summaries per page; export a portable `.zen-session` file for bug reproductions; import and step through events with timeline view. Privacy-first: sessions stay local, password values never recorded, mutations stored as capped summaries. New "Sessions" tab in the sidebar.
+- **Manifest V3 port (v0.3.0)**: service-worker-safe background (on-demand native reconnect, queued-message flush, UI connection polling), `action` button replaces `sidebar_action`, `<all_urls>` moved to `host_permissions`, blocking `webRequest` removed with an honest fallback message. One codebase for Chrome, Edge, and Firefox/Zen.
+- **Live page context for MCP tools**: `call_mcp_tool` requests carry an injected `dom_state` snapshot from the content script, so `take_snapshot`, `get_tab_info`, `extract_page_content`, and friends return real page data instead of nulls.
+- **UI wiring verification** (`scripts/verify_ui_wiring.py`): acorn AST checks that every `getElementById` target exists, every called helper resolves, and every shipped module is referenced — wired into the smoke test (34 checks). Caught two real sidebar load-crash bugs.
 - **TypeScript SDK** (`sdk/`): Typed client for all 19 MCP tools over native-messaging framing, JSON-schema-to-TypeScript generator, CLI (`ping`/`tools`/`call`/`generate-types`), 9 tests against the live host, CI-integrated
 - **Agent CLI** (`cli/zen.js`): Token-efficient terminal wrapper for agents — compact output, on-demand schemas, 14 contract tests; paired with the `zen-browser-cli` skill (Playwright-MCP pattern)
 - **Ollama integration**: Optional local LLM planning for the agent task runner (falls back to keyword planning); see [docs/OLLAMA_INTEGRATION.md](docs/OLLAMA_INTEGRATION.md)

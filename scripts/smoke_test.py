@@ -217,6 +217,7 @@ def check_js() -> None:
         WEBEXT / "background.js",
         WEBEXT / "sidebar.js",
         WEBEXT / "content.js",
+        WEBEXT / "session-recorder.js",
         WEBEXT / "agent-task-runner.js",
         WEBEXT / "src" / "playground" / "mcp-playground.js",
         WEBEXT / "src" / "inspector" / "element-inspector.js",

@@ -738,16 +738,18 @@ if (btnExportAudit) {
 // ============================================================
 
 const tabChat = document.getElementById('tabChat');
+const tabSessions = document.getElementById('tabSessions');
 const tabPlayground = document.getElementById('tabPlayground');
 const tabInspector = document.getElementById('tabInspector');
 const chatView = document.getElementById('chatView');
+const sessionsView = document.getElementById('sessionsView');
 const playgroundView = document.getElementById('playgroundView');
 const inspectorView = document.getElementById('inspectorView');
 
 let playgroundMounted = false;
 
 function activateTab(name) {
-  for (const [btn, view] of [[tabChat, chatView], [tabPlayground, playgroundView], [tabInspector, inspectorView]]) {
+  for (const [btn, view] of [[tabChat, chatView], [tabSessions, sessionsView], [tabPlayground, playgroundView], [tabInspector, inspectorView]]) {
     if (!btn || !view) continue;
     const active = btn.id === `tab${name}`;
     btn.classList.toggle('active', active);
@@ -764,8 +766,181 @@ function activateTab(name) {
 }
 
 if (tabChat) tabChat.addEventListener('click', () => activateTab('Chat'));
+if (tabSessions) tabSessions.addEventListener('click', () => { activateTab('Sessions'); refreshSessionStatus(); });
 if (tabPlayground) tabPlayground.addEventListener('click', () => activateTab('Playground'));
 if (tabInspector) tabInspector.addEventListener('click', () => activateTab('Inspector'));
+
+// ============================================================
+// Sessions tab: record / export / import / replay (Phase 2.1)
+// ============================================================
+
+const btnSessionRecord = document.getElementById('btnSessionRecord');
+const btnSessionExport = document.getElementById('btnSessionExport');
+const btnSessionImport = document.getElementById('btnSessionImport');
+const btnSessionClear = document.getElementById('btnSessionClear');
+const sessionStatus = document.getElementById('sessionStatus');
+const sessionReplay = document.getElementById('sessionReplay');
+const sessionReplayEvents = document.getElementById('sessionReplayEvents');
+const sessionReplayPos = document.getElementById('sessionReplayPos');
+const sessionFileInput = document.getElementById('sessionFileInput');
+
+let sessionRecording = false;
+let replaySession = null;
+let replayIndex = 0;
+
+function setSessionStatus(text, kind = 'system') {
+  if (!sessionStatus) return;
+  sessionStatus.style.display = 'block';
+  sessionStatus.className = `message ${kind}`;
+  sessionStatus.textContent = text;
+}
+
+async function refreshSessionStatus() {
+  try {
+    const st = await sendToBackground('session_status');
+    sessionRecording = !!st.recording;
+    if (btnSessionRecord) {
+      btnSessionRecord.textContent = sessionRecording ? '⏹ Stop Recording' : '⏺ Start Recording';
+    }
+    if (sessionRecording) {
+      setSessionStatus(`Recording… ${st.eventCount} events so far (started ${new Date(st.startedAt).toLocaleTimeString()})`, 'system');
+    }
+    // Enable buttons when connected (same gate as tool buttons).
+    const enabled = connected;
+    for (const btn of [btnSessionExport, btnSessionImport, btnSessionClear, btnSessionRecord]) {
+      if (btn) btn.disabled = !enabled;
+    }
+  } catch {
+    // connection poll will retry
+  }
+}
+
+if (btnSessionRecord) {
+  btnSessionRecord.addEventListener('click', async () => {
+    try {
+      if (sessionRecording) {
+        const resp = await sendToBackground('session_stop');
+        const count = resp.session ? resp.session.eventCount : 0;
+        setSessionStatus(`Recording stopped — ${count} events captured. Export to save, or import another session.`, 'success');
+      } else {
+        const resp = await sendToBackground('session_start');
+        if (!resp.success) throw new Error(resp.error);
+        setSessionStatus(`Recording started on ${resp.session.recordingUrl}`, 'success');
+      }
+      sessionRecording = !sessionRecording;
+      if (btnSessionRecord) {
+        btnSessionRecord.textContent = sessionRecording ? '⏹ Stop Recording' : '⏺ Start Recording';
+      }
+    } catch (err) {
+      setSessionStatus(`Session error: ${err.message}`, 'error');
+    }
+  });
+}
+
+if (btnSessionExport) {
+  btnSessionExport.addEventListener('click', async () => {
+    try {
+      const resp = await sendToBackground('session_get');
+      if (!resp.success || !resp.session) {
+        setSessionStatus('No session to export. Record one first.', 'error');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(resp.session, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${resp.session.id}.zen-session`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setSessionStatus(`Exported ${resp.session.eventCount} events as ${a.download}`, 'success');
+    } catch (err) {
+      setSessionStatus(`Export failed: ${err.message}`, 'error');
+      console.error('[Zen Agentic] Session export failed:', err);
+    }
+  });
+}
+
+if (btnSessionImport) {
+  btnSessionImport.addEventListener('click', () => sessionFileInput && sessionFileInput.click());
+}
+
+if (sessionFileInput) {
+  sessionFileInput.addEventListener('change', async () => {
+    const file = sessionFileInput.files && sessionFileInput.files[0];
+    sessionFileInput.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const session = JSON.parse(text);
+      if (!session || session.format !== 'zen-session' || !Array.isArray(session.events)) {
+        throw new Error('Not a valid .zen-session file');
+      }
+      replaySession = session;
+      replayIndex = 0;
+      renderReplay();
+      setSessionStatus(`Loaded "${file.name}" — ${session.eventCount || session.events.length} events. Step through with Prev/Next.`, 'success');
+    } catch (err) {
+      setSessionStatus(`Import failed: ${err.message}`, 'error');
+    }
+  });
+}
+
+if (btnSessionClear) {
+  btnSessionClear.addEventListener('click', async () => {
+    try {
+      await sendToBackground('session_clear');
+      replaySession = null;
+      if (sessionReplay) sessionReplay.style.display = 'none';
+      setSessionStatus('Stored session cleared.', 'system');
+    } catch (err) {
+      setSessionStatus(`Clear failed: ${err.message}`, 'error');
+    }
+  });
+}
+
+// ---- Replay renderer ----
+
+function formatEvent(ev) {
+  const t = ev.ts ? new Date(ev.ts).toLocaleTimeString() : '';
+  switch (ev.type) {
+    case 'session_start': return `${t} ▶ Session started (${ev.page || ''})`;
+    case 'session_end': return `${t} ■ Session ended (${ev.page || ''})`;
+    case 'click': return `${t} 🖱 Click ${ev.element ? `on <${ev.element.tag}> "${(ev.element.text || '').slice(0, 40)}"` : ev.selector || ''}`;
+    case 'input': return `${t} ⌨️ Input in ${ev.field || ev.selector || 'field'}: "${(ev.value || '').slice(0, 40)}"`;
+    case 'key': return `${t} ⌨️ Key: ${ev.key}`;
+    case 'scroll': return `${t} ↕ Scroll to y=${ev.y}`;
+    case 'navigation': return `${t} 🔗 Navigate ${ev.from} → ${ev.to}`;
+    case 'dom_mutation': return `${t} 🧬 DOM +${ev.added}/-${ev.removed}${ev.target ? ` on <${ev.target}>` : ''}`;
+    default: return `${t} ${ev.type}`;
+  }
+}
+
+function renderReplay() {
+  if (!replaySession || !sessionReplay || !sessionReplayEvents) return;
+  sessionReplay.style.display = 'block';
+  const events = replaySession.events || [];
+  replayIndex = Math.max(0, Math.min(replayIndex, events.length - 1));
+  if (sessionReplayPos) {
+    sessionReplayPos.textContent = `${replayIndex + 1} / ${events.length}`;
+  }
+  // Show a window of events around the current index.
+  const start = Math.max(0, replayIndex - 4);
+  const end = Math.min(events.length, replayIndex + 1);
+  sessionReplayEvents.innerHTML = '';
+  for (let i = start; i < end; i++) {
+    const div = document.createElement('div');
+    div.className = `message ${i === replayIndex ? 'user' : 'assistant'}`;
+    div.style.marginTop = '6px';
+    div.textContent = formatEvent(events[i]);
+    sessionReplayEvents.appendChild(div);
+  }
+  sessionReplayEvents.scrollTop = sessionReplayEvents.scrollHeight;
+}
+
+const btnReplayPrev = document.getElementById('btnReplayPrev');
+const btnReplayNext = document.getElementById('btnReplayNext');
+if (btnReplayPrev) btnReplayPrev.addEventListener('click', () => { replayIndex--; renderReplay(); });
+if (btnReplayNext) btnReplayNext.addEventListener('click', () => { replayIndex++; renderReplay(); });
 
 // Inspector tab: toggle the overlay in the active tab
 const btnToggleInspector = document.getElementById('btnToggleInspector');

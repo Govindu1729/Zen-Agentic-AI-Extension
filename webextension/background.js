@@ -194,6 +194,75 @@ function buildDomState() {
         .catch(() => ({}));
 }
 
+// ============================================================
+// Session recording (Phase 2.1)
+//
+// The content-script recorder (session-recorder.js) batches user actions,
+// navigation, and DOM-mutation summaries to the background. Batches are
+// accumulated in memory and mirrored to browser.storage.local so a service
+// worker restart does not lose the session. Export produces a portable
+// .zen-session JSON file; replay steps through recorded events with
+// AI-assisted commentary (optional local Ollama planning).
+// ============================================================
+
+const SESSION_STORAGE_KEY = '***';
+const SESSION_PERSIST_THROTTLE_MS = 3000;
+
+let activeSession = null; // { id, startedAt, meta, events[] } | null
+let sessionPersistTimer = null;
+
+function persistActiveSession() {
+    if (!activeSession) return;
+    if (sessionPersistTimer) return; // throttled
+    sessionPersistTimer = setTimeout(() => {
+        sessionPersistTimer = null;
+        browser.storage.local
+            .set({ [SESSION_STORAGE_KEY]: activeSession })
+            .catch(() => { /* storage full or unavailable: keep in-memory copy */ });
+    }, SESSION_PERSIST_THROTTLE_MS);
+}
+
+function sessionStart(meta = {}) {
+    activeSession = {
+        id: `zen_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        format: 'zen-session',
+        formatVersion: 1,
+        startedAt: new Date().toISOString(),
+        meta: {
+            userAgent: navigator.userAgent,
+            platform: navigator.platform || null,
+            note: meta.note || null,
+        },
+        events: [],
+    };
+    persistActiveSession();
+    return activeSession;
+}
+
+function sessionAppend(events, tab) {
+    if (!activeSession) {
+        // Events arrived without a start (worker restarted mid-session):
+        // recreate a minimal session so nothing is dropped.
+        sessionStart({ note: 'recovered after worker restart' });
+    }
+    for (const ev of events) {
+        if (activeSession.events.length >= 5000) break; // hard cap
+        activeSession.events.push({ ...ev, tab: tab && tab.id });
+    }
+    persistActiveSession();
+}
+
+function sessionStop() {
+    if (!activeSession) return null;
+    const session = activeSession;
+    session.endedAt = new Date().toISOString();
+    session.eventCount = session.events.length;
+    activeSession = null;
+    if (sessionPersistTimer) { clearTimeout(sessionPersistTimer); sessionPersistTimer = null; }
+    browser.storage.local.set({ [SESSION_STORAGE_KEY]: session }).catch(() => {});
+    return session;
+}
+
 /**
  * Message handler from sidebar/content scripts
  */
@@ -258,6 +327,70 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                      + 'host list_network_requests tool once a feed is wired up.',
             });
             break;
+
+        // -- Session recording (Phase 2.1) --------------------------------
+        case 'session_events':
+            // Batched events from the content-script recorder.
+            sessionAppend(message.events || [], sender.tab);
+            sendResponse({ ok: true, buffered: activeSession ? activeSession.events.length : 0 });
+            break;
+
+        case 'session_start':
+            getActiveTab()
+                .then((tab) => {
+                    const session = sessionStart(message.meta || {});
+                    return browser.tabs
+                        .sendMessage(tab.id, { action: 'session_recorder_start' })
+                        .then(() => ({ ...session, recordingUrl: tab.url }));
+                })
+                .then((resp) => sendResponse({ success: true, session: { id: resp.id, startedAt: resp.startedAt, recordingUrl: resp.recordingUrl } }))
+                .catch((error) => sendResponse({ success: false, error: `Session recording failed (is this a normal web page? ${error.message})` }));
+            return true;
+
+        case 'session_stop':
+            getActiveTab()
+                .then((tab) => browser.tabs
+                    .sendMessage(tab.id, { action: 'session_recorder_stop' })
+                    .catch(() => ({ ok: false })) // tab may have navigated away
+                )
+                .then(() => {
+                    const session = sessionStop();
+                    sendResponse({ success: true, session });
+                })
+                .catch((error) => {
+                    const session = sessionStop();
+                    sendResponse({ success: true, session, warning: error.message });
+                });
+            return true;
+
+        case 'session_status':
+            sendResponse({
+                recording: !!activeSession,
+                eventCount: activeSession ? activeSession.events.length : 0,
+                startedAt: activeSession ? activeSession.startedAt : null,
+            });
+            break;
+
+        case 'session_get':
+            // Return the full active (or last stored) session for export.
+            if (activeSession) {
+                sendResponse({ success: true, session: activeSession });
+            } else {
+                browser.storage.local.get(SESSION_STORAGE_KEY)
+                    .then((stored) => sendResponse({
+                        success: !!stored[SESSION_STORAGE_KEY],
+                        session: stored[SESSION_STORAGE_KEY] || null,
+                    }))
+                    .catch((error) => sendResponse({ success: false, error: error.message }));
+            }
+            return true;
+
+        case 'session_clear':
+            activeSession = null;
+            browser.storage.local.remove(SESSION_STORAGE_KEY)
+                .then(() => sendResponse({ success: true }))
+                .catch((error) => sendResponse({ success: false, error: error.message }));
+            return true;
 
         case 'toggle_inspector':
         case 'activate_inspector':

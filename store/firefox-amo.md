@@ -1,6 +1,6 @@
 # Firefox Add-ons (AMO) Submission
 
-**Status: ready to submit (MV3 since v0.3.0; Firefox supports MV3).**
+**Status: ready to submit (MV3 since v0.3.0; current build v0.4.0).**
 
 ## Account
 

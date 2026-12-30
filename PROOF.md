@@ -21,13 +21,13 @@ Compiles cleanly for the host platform. The same Cargo project contains
 crates) and Linux (X11 via `x11` crate, Wayland via `wayland-client`), so it is
 buildable on all three platforms from one source tree.
 
-## 2. Automated smoke test — 32/32 checks passed
+## 2. Automated smoke test — 34/34 checks passed
 
 ```
 $ python3 scripts/smoke_test.py
 ...
 === summary ===
-32/32 checks passed
+34/34 checks passed
 All checks passed.
 ```
 
@@ -42,7 +42,10 @@ The smoke test exercises, without a browser:
 - ML backend speaks BOTH wire protocols (native `{"action":...}` mode and
   JSON-RPC `{"method":...}` mode) with correct payload shapes for the Rust types.
 - Every JS file parses (`node --check`): background, sidebar, content,
-  element-inspector, mcp-playground.
+  session-recorder, element-inspector, mcp-playground.
+- **UI wiring** (`scripts/verify_ui_wiring.py`, acorn AST): every
+  `getElementById` target exists in sidebar.html, every called helper
+  resolves, every shipped module is referenced.
 - `manifest.json` is valid and every referenced file exists; native host manifest
   name/type/extension-id all match.
 
@@ -119,7 +122,7 @@ $ ./scripts/install.sh --release
 === Zen Agentic Extension Installer (Darwin) ===
 ✓ Binary: .../native-host/target/release/zen-agentic-native
 ✓ Manifest written: ~/Library/Application Support/Zen/NativeMessagingHosts/zen_agentic_native.json
-✓ Smoke test passed (32/32)
+✓ Smoke test passed (34/34)
 === Installation Complete ===
 ```
 
@@ -152,7 +155,7 @@ git clone https://github.com/Govindu1729/Zen-Agentic-AI-Extension.git
 cd Zen-Agentic-AI-Extension
 ./scripts/install.sh --release        # macOS / Linux
 # Windows: powershell -ExecutionPolicy Bypass -File scripts\install-windows.ps1
-python3 scripts/smoke_test.py         # 32/32 expected
+python3 scripts/smoke_test.py         # 34/34 expected
 ```
 
 ## Known limitations (honest status)

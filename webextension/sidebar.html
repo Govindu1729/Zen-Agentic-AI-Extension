@@ -268,6 +268,7 @@
 
         <div class="tabs">
             <button class="tab-btn active" id="tabChat">💬 Chat</button>
+            <button class="tab-btn" id="tabSessions">⏺ Sessions</button>
             <button class="tab-btn" id="tabPlayground">🧪 Playground</button>
             <button class="tab-btn" id="tabInspector">🔍 Inspector</button>
         </div>
@@ -303,6 +304,30 @@
                 <input type="text" id="chatInput" placeholder="Ask about this page..." disabled>
                 <button id="sendBtn" disabled>Send</button>
             </div>
+        </div>
+
+        <!-- Sessions tab (Phase 2.1: record / export / replay) -->
+        <div class="tab-view" id="sessionsView" style="padding: 16px; overflow-y: auto;">
+            <div class="message system">
+                <strong>Session Recording</strong>
+                <p style="margin-top: 8px;">Record clicks, input, navigation and DOM activity on this page. Export as a portable <code>.zen-session</code> file to share bug reproductions, then replay step-by-step with commentary.</p>
+            </div>
+            <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 8px;">
+                <button class="tool-btn" id="btnSessionRecord" disabled>⏺ Start Recording</button>
+                <button class="tool-btn" id="btnSessionExport" disabled>⬇ Export .zen-session</button>
+                <button class="tool-btn" id="btnSessionImport" disabled>⬆ Import &amp; Replay</button>
+                <button class="tool-btn" id="btnSessionClear" disabled>🗑 Clear Stored Session</button>
+            </div>
+            <div id="sessionStatus" class="message system" style="margin-top: 12px; display: none;"></div>
+            <div id="sessionReplay" style="margin-top: 12px; display: none;">
+                <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+                    <button class="small-btn" id="btnReplayPrev">◀ Prev</button>
+                    <span id="sessionReplayPos" style="font-size: 12px; color: #888;"></span>
+                    <button class="small-btn" id="btnReplayNext">Next ▶</button>
+                </div>
+                <div id="sessionReplayEvents" style="max-height: 300px; overflow-y: auto;"></div>
+            </div>
+            <input type="file" id="sessionFileInput" accept=".zen-session,.json" style="display: none;">
         </div>
 
         <!-- Playground tab -->

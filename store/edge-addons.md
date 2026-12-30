@@ -1,6 +1,6 @@
 # Microsoft Edge Add-ons Submission
 
-**Status: can submit today (MV3 build, v0.3.0+)** — one codebase for Chrome,
+**Status: can submit today (current MV3 build, v0.4.0)** — one codebase for Chrome,
 Edge, and Firefox/Zen.
 
 ## Account

@@ -37,11 +37,15 @@ Make Zen Agentic AI the **go-to AI companion for web developers** — the extens
 
 ## Phase 2: Dev Workflow Integration (Weeks 3-4)
 
-### 2.1 Session Recording & Replay
-- Record: DOM mutations, network, console, user actions
-- Export: `.zen-session` file (portable, shareable)
-- Replay: Load in any Zen browser, step through with AI commentary
-- Team share: "Here's the bug reproduction session"
+### 2.1 Session Recording & Replay — ✅ done in v0.4.0
+- Record: user actions (click/input/key/scroll), navigation, DOM-mutation summaries
+  (network/console capture deferred: MV3 removed blocking webRequest; console
+  capture would need per-page injection and is a candidate for 2.2)
+- Export: `.zen-session` file (portable, shareable) from the sidebar Sessions tab
+- Replay: import any `.zen-session`, step through events with a timeline view
+- AI commentary: planned as an opt-in layer over the recorded event stream
+  (local Ollama planning already exists in the task runner); team sharing is
+  just sending the file
 
 ### 2.2 VS Code / Cursor Extension Pairing
 - Install companion VS Code extension
