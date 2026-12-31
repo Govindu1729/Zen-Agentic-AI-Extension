@@ -382,6 +382,19 @@
             </div>
             <button class="tool-btn" id="btnToggleInspector" style="width: 100%; margin-top: 8px;"><span class="ui-icon" data-icon="scan"></span>Toggle Inspector Overlay</button>
             <div id="inspectorStatus" class="message system" style="margin-top: 12px; display: none;"></div>
+
+            <!-- Picked element detail -->
+            <div id="pickedElementPanel" style="margin-top: 16px; display: none;">
+                <div class="message system" style="background: #e8eaf6; color: #303f9f;">
+                    <strong><span class="ui-icon" data-icon="mouse-pointer-click"></span> Picked Element</strong>
+                </div>
+                <div id="pickedElementInfo" style="margin-top: 8px; padding: 12px; background: white; border: 1px solid #e0e0e0; border-radius: 8px; font-size: 12px; line-height: 1.6; font-family: monospace;"></div>
+                <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+                    <button class="tool-btn" id="btnPickedClick" style="width: 100%;"><span class="ui-icon" data-icon="mouse-pointer-click"></span>Click Element</button>
+                    <button class="tool-btn" id="btnPickedType" style="width: 100%;"><span class="ui-icon" data-icon="keyboard"></span>Type Into Element</button>
+                    <button class="tool-btn" id="btnPickedCopy" style="width: 100%;"><span class="ui-icon" data-icon="link"></span>Copy Selector</button>
+                </div>
+            </div>
         </div>
     </div>
 

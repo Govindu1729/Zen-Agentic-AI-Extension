@@ -39,10 +39,9 @@
             position: fixed;
             pointer-events: none;
             z-index: 2147483647;
-            border: 2px solid #1976d2;
-            background: rgba(25, 118, 210, 0.1);
+            border: 2px solid #5b6ef5;
+            background: rgba(91, 110, 245, 0.1);
             border-radius: 4px;
-            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.15);
             transition: all 0.1s ease;
             display: none;
         `;
@@ -59,7 +58,7 @@
         infoBox.style.cssText = `
             position: fixed;
             z-index: 2147483648;
-            background: #1a1a1a;
+            background: #1a1d21;
             color: #e0e0e0;
             padding: 12px 16px;
             border-radius: 8px;
@@ -275,13 +274,15 @@
         return lines.join('<br>');
     }
 
-    // Update overlay position
+    // Update overlay position. The overlay is position:fixed, so it must use
+    // viewport coordinates (no scroll offset) — otherwise it drifts off the
+    // element as soon as the page scrolls.
     function updateOverlay(element) {
         const o = getOverlay();
         const rect = element.getBoundingClientRect();
         
-        o.style.left = `${rect.left + window.scrollX}px`;
-        o.style.top = `${rect.top + window.scrollY}px`;
+        o.style.left = `${rect.left}px`;
+        o.style.top = `${rect.top}px`;
         o.style.width = `${rect.width}px`;
         o.style.height = `${rect.height}px`;
         o.style.display = 'block';
@@ -310,26 +311,24 @@
         i.style.display = 'block';
     }
 
+    // True for our own overlay/info nodes (and any children) so hover picks
+    // never highlight the inspector itself.
+    function isInspectorNode(el) {
+        return Boolean(el && el.closest && el.closest('#zen-inspector-overlay, #zen-inspector-info'));
+    }
+
     // Mouse move handler
     function onMouseMove(e) {
         if (!isActive) return;
         
-        // Find element under cursor (excluding our overlay)
         const x = e.clientX;
         const y = e.clientY;
         
-        // Temporarily hide overlay to get element underneath
-        const o = getOverlay();
-        const wasVisible = o.style.display !== 'none';
-        o.style.display = 'none';
-        
+        // The overlay/info box are pointer-events:none, so elementFromPoint
+        // already skips them; no need to toggle visibility.
         const element = document.elementFromPoint(x, y);
         
-        if (wasVisible) {
-            o.style.display = 'block';
-        }
-        
-        if (element && element !== highlightedElement && !element.id?.startsWith('zen-inspector')) {
+        if (element && !isInspectorNode(element) && element !== highlightedElement) {
             highlightedElement = element;
             updateOverlay(element);
             updateInfoBox(element, x, y);
@@ -344,7 +343,11 @@
         e.stopPropagation();
         
         const info = getElementInfo(highlightedElement);
-        
+
+        // Stamp a stable data attribute so the sidebar (or agent) can resolve
+        // the same element back via get_element_by_uid.
+        highlightedElement.setAttribute('data-zen-uid', info.uid);
+
         // Send to background script to forward to sidebar
         browser.runtime.sendMessage({
             action: 'element_inspected',
@@ -355,11 +358,11 @@
         
         // Visual feedback
         const o = getOverlay();
-        o.style.borderColor = '#4caf50';
-        o.style.background = 'rgba(76, 175, 80, 0.2)';
+        o.style.borderColor = '#2dd4bf';
+        o.style.background = 'rgba(45, 212, 191, 0.2)';
         setTimeout(() => {
-            o.style.borderColor = '#1976d2';
-            o.style.background = 'rgba(25, 118, 210, 0.1)';
+            o.style.borderColor = '#5b6ef5';
+            o.style.background = 'rgba(91, 110, 245, 0.1)';
         }, 200);
     }
 
@@ -370,6 +373,21 @@
         }
     }
 
+    // Keep overlay + info box aligned with the page while scrolling/resizing.
+    let repositionTimer = null;
+    function repositionSoon() {
+        if (!isActive) return;
+        clearTimeout(repositionTimer);
+        repositionTimer = setTimeout(() => {
+            if (highlightedElement && document.contains(highlightedElement)) {
+                updateOverlay(highlightedElement);
+            } else {
+                const o = getOverlay();
+                if (o) o.style.display = 'none';
+            }
+        }, 50);
+    }
+
     // Activate inspector
     function activate() {
         if (isActive) return;
@@ -378,6 +396,8 @@
         document.addEventListener('mousemove', onMouseMove, true);
         document.addEventListener('click', onClick, true);
         document.addEventListener('keydown', onKeyDown, true);
+        window.addEventListener('scroll', repositionSoon, true);
+        window.addEventListener('resize', repositionSoon);
         
         // Notify background
         browser.runtime.sendMessage({ action: 'inspector_activated' });
@@ -393,6 +413,9 @@
         document.removeEventListener('mousemove', onMouseMove, true);
         document.removeEventListener('click', onClick, true);
         document.removeEventListener('keydown', onKeyDown, true);
+        window.removeEventListener('scroll', repositionSoon, true);
+        window.removeEventListener('resize', repositionSoon);
+        clearTimeout(repositionTimer);
         
         const o = getOverlay();
         const i = getInfoBox();
@@ -434,14 +457,16 @@
             case 'get_inspector_state':
                 sendResponse({ active: isActive });
                 break;
-            case 'get_element_by_uid':
-                const element = uidElementMap.get(message.uid);
+            case 'get_element_by_uid': {
+                const element = uidElementMap.get(message.uid)
+                    || (message.uid && document.querySelector(`[data-zen-uid="${CSS.escape(message.uid)}"]`));
                 if (element) {
                     sendResponse({ element: getElementInfo(element) });
                 } else {
                     sendResponse({ error: 'Element not found' });
                 }
                 break;
+            }
         }
         return true;
     });

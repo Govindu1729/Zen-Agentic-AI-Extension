@@ -973,6 +973,106 @@ if (btnToggleInspector) {
   });
 }
 
+// ---------------------------------------------------------
+// Visual element picking: render the element the user clicked
+// on the page, and offer HITL actions on it.
+// ---------------------------------------------------------
+let pickedElement = null;
+const pickedElementPanel = document.getElementById('pickedElementPanel');
+const pickedElementInfo = document.getElementById('pickedElementInfo');
+
+function renderPickedElement(info) {
+  pickedElement = info;
+  if (!pickedElementPanel || !pickedElementInfo) return;
+
+  const lines = [];
+  lines.push(`<strong>UID:</strong> ${escapeHtml(info.uid)}`);
+  lines.push(`<strong>Tag:</strong> ${escapeHtml(info.tagName)}`);
+  if (info.id) lines.push(`<strong>ID:</strong> #${escapeHtml(info.id)}`);
+  if (info.classes && info.classes.length) lines.push(`<strong>Classes:</strong> .${info.classes.map(escapeHtml).join(' .')}`);
+  lines.push(`<strong>Selector:</strong><br><span style="word-break:break-all">${escapeHtml(info.selector)}</span>`);
+  if (info.xpath) lines.push(`<strong>XPath:</strong><br><span style="word-break:break-all">${escapeHtml(info.xpath)}</span>`);
+  const b = info.boundingBox || {};
+  lines.push(`<strong>Box:</strong> ${b.width}×${b.height} @ (${b.x}, ${b.y})`);
+  if (info.textContent) lines.push(`<strong>Text:</strong> "${escapeHtml(info.textContent.slice(0, 120))}"`);
+  if (info.a11y && info.a11y.role) lines.push(`<strong>Role:</strong> ${escapeHtml(info.a11y.role)}`);
+  if (info.a11y && info.a11y.states && info.a11y.states.length) lines.push(`<strong>States:</strong> ${info.a11y.states.map(escapeHtml).join(', ')}`);
+
+  pickedElementInfo.innerHTML = lines.join('<br>');
+  pickedElementPanel.style.display = 'block';
+}
+
+browser.runtime.onMessage.addListener((message) => {
+  if (message && message.action === 'element_inspected' && message.element) {
+    renderPickedElement(message.element);
+  }
+});
+
+const btnPickedClick = document.getElementById('btnPickedClick');
+if (btnPickedClick) {
+  btnPickedClick.addEventListener('click', async () => {
+    if (!pickedElement) return;
+    const confirmed = await showConfirmation({
+      title: 'Confirm Element Click',
+      text: `Click the picked element (${pickedElement.tagName}${pickedElement.id ? '#' + pickedElement.id : ''})?`,
+      confirmText: 'Click',
+      cancelText: 'Cancel',
+      methodType: 'click',
+    });
+    if (!confirmed) return;
+    try {
+      const res = await sendToBackground('page_click', { selector: pickedElement.selector });
+      if (res && res.error) {
+        addMessage(`Click failed: ${res.error}`, 'error');
+      } else {
+        addMessage(`Click on ${pickedElement.tagName} succeeded.`, 'assistant');
+      }
+    } catch (err) {
+      addMessage(`Click failed: ${err.message}`, 'error');
+    }
+  });
+}
+
+const btnPickedType = document.getElementById('btnPickedType');
+if (btnPickedType) {
+  btnPickedType.addEventListener('click', async () => {
+    if (!pickedElement) return;
+    const confirmed = await showConfirmation({
+      title: 'Confirm Text Input',
+      text: `Type text into the picked element (${pickedElement.tagName}${pickedElement.id ? '#' + pickedElement.id : ''})?`,
+      confirmText: 'Type',
+      cancelText: 'Cancel',
+      methodType: 'type',
+    });
+    if (!confirmed) return;
+    const text = prompt('Enter the text to type into the picked element:');
+    if (!text) return;
+    try {
+      const res = await sendToBackground('page_type', { text, selector: pickedElement.selector });
+      if (res && res.error) {
+        addMessage(`Typing failed: ${res.error}`, 'error');
+      } else {
+        addMessage(`Typed into ${pickedElement.tagName}.`, 'assistant');
+      }
+    } catch (err) {
+      addMessage(`Typing failed: ${err.message}`, 'error');
+    }
+  });
+}
+
+const btnPickedCopy = document.getElementById('btnPickedCopy');
+if (btnPickedCopy) {
+  btnPickedCopy.addEventListener('click', async () => {
+    if (!pickedElement) return;
+    try {
+      await navigator.clipboard.writeText(pickedElement.selector);
+      addMessage(`Selector copied: ${pickedElement.selector}`, 'assistant');
+    } catch {
+      addMessage(`Selector (copy failed — select manually): ${pickedElement.selector}`, 'system');
+    }
+  });
+}
+
 // ============================================================
 // Boot
 // ============================================================

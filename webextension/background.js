@@ -402,6 +402,19 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 .catch((error) => sendResponse({ error: error.message }));
             return true;
 
+        case 'element_inspected': {
+            // Forward the picked element to the sidebar (visual element
+            // picking). The sidebar listens for this via onMessage.
+            browser.runtime.sendMessage({
+                action: 'element_inspected',
+                element: message.element,
+                url: message.url,
+                title: message.title,
+            });
+            sendResponse({ ok: true });
+            break;
+        }
+
         // -- Human-in-the-loop page actions --------------------------------
         // Click / type / navigate must run in the page context (content script).
         // The sidebar shows the confirmation modal BEFORE sending these.
