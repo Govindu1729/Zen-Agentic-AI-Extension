@@ -950,20 +950,17 @@ impl MCPServer {
 
     async fn execute_get_screen_capture(
         &self,
-        args: &HashMap<String, Value>,
+        _args: &HashMap<String, Value>,
     ) -> Result<MCPToolResponse, String> {
-        let _format = args.get("format")
-            .and_then(|v| v.as_str())
-            .unwrap_or("jpeg");
-
-        let _quality = args.get("quality")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(85) as u8;
-
+        // Honest response: screen capture is a separate IPC method, not a
+        // tool call. The MCP tool surface does not return images (to keep the
+        // response envelope small and reviewable). Clients that need frames
+        // must call `capture_frame` directly over native messaging.
         let result = json!({
             "action": "screen_capture",
-            "status": "capture_available",
-            "note": "Use the capture_frame method via native messaging"
+            "status": "not_implemented",
+            "requires_capture_frame": true,
+            "note": "Screen capture frames are returned by the `capture_frame` IPC method, not this MCP tool. The tool surface does not include image content to keep responses small and reviewable. Call capture_frame(format, quality) over native messaging to get a JPEG/PNG frame."
         });
 
         Ok(MCPToolResponse {
