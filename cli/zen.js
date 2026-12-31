@@ -21,6 +21,10 @@
  *   zen eval <js>                         Evaluate script (HITL-gated in browser)
  *   zen click <uid>                       Click element by UID
  *   zen scroll [up|down] [amount]         Scroll page
+ *   zen resources                         List MCP resources
+ *   zen read-resource <uri> [dom-state-json]  Read a resource
+ *   zen prompts                           List MCP prompt templates
+ *   zen prompt <name> [args-json]         Render a prompt template
  *
  * Env:
  *   ZEN_AGENTIC_NATIVE   Path to native host binary (auto-detected otherwise)
@@ -61,7 +65,7 @@ function fail(msg) {
 
 function usage(msg) {
     if (msg) console.error(`zen: ${msg}`);
-    console.error(`usage: zen ping|tools|schema <tool>|extract|analyze|links|search <q>|text|tab|snapshot|store <file|->|ask <q>|eval <js>|click <uid>|scroll`);
+    console.error(`usage: zen ping|tools|schema <tool>|extract|analyze|links|search <q>|text|tab|snapshot|store <file|->|ask <q>|eval <js>|click <uid>|scroll|resources|read-resource <uri> [dom-state-json]|prompts|prompt <name> [args-json]`);
     process.exit(2);
 }
 
@@ -211,6 +215,46 @@ async function main() {
                 const amount = parseInt(readArg(2) || '500', 10);
                 const result = await client.callToolJson('scroll_page', { direction, amount });
                 out(JSON.stringify(result));
+                break;
+            }
+
+            case 'resources': {
+                const resources = await client.listResources();
+                for (const r of resources) {
+                    console.log(`${r.uri}\t${r.mime_type}\t${r.description}`);
+                }
+                break;
+            }
+
+            case 'read-resource': {
+                const uri = readArg(1);
+                if (!uri) usage('read-resource requires a uri');
+                const domStateJson = readArg(2);
+                const domState = domStateJson ? parseJson(domStateJson, 'dom-state') : {};
+                const result = await client.readResource(uri, domState);
+                out(typeof result.content === 'string' ? result.content : JSON.stringify(result, null, 1));
+                break;
+            }
+
+            case 'prompts': {
+                const prompts = await client.listPrompts();
+                for (const p of prompts) {
+                    const args = p.arguments.map((a) => a.name).join(', ');
+                    console.log(`${p.name}\t(${args})\t${p.description}`);
+                }
+                break;
+            }
+
+            case 'prompt': {
+                const name = readArg(1);
+                if (!name) usage('prompt requires a name');
+                const argsJson = readArg(2);
+                const args = argsJson ? parseJson(argsJson, 'arguments') : {};
+                const messages = await client.getPrompt(name, args);
+                for (const m of messages) {
+                    console.log(`[${m.role}]`);
+                    console.log(m.content);
+                }
                 break;
             }
 

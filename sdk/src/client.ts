@@ -10,6 +10,10 @@ import { NativeTransport } from './transport';
 import {
     MCPTool,
     MCPToolResponse,
+    MCPResource,
+    MCPResourceResult,
+    MCPrompt,
+    MCPromptMessage,
     ToolArgumentMap,
     ToolName,
     ZenAgenticClientOptions,
@@ -76,6 +80,45 @@ export class ZenAgenticClient {
     async listTools(): Promise<MCPTool[]> {
         const result = await this.transport.request('list_mcp_tools');
         return result as MCPTool[];
+    }
+
+    /** List all MCP resources. */
+    async listResources(): Promise<MCPResource[]> {
+        const result = await this.transport.request('list_mcp_resources');
+        return result as MCPResource[];
+    }
+
+    /**
+     * Read a resource. Pass domState to supply live page context
+     * (url, title, text, elements) so the host can return current-tab data.
+     */
+    async readResource(
+        uri: string,
+        domState?: unknown,
+    ): Promise<MCPResourceResult> {
+        const result = await this.transport.request('read_resource', {
+            uri,
+            dom_state: domState ?? {},
+        });
+        return result as MCPResourceResult;
+    }
+
+    /** List all MCP prompt templates. */
+    async listPrompts(): Promise<MCPrompt[]> {
+        const result = await this.transport.request('list_mcp_prompts');
+        return result as MCPrompt[];
+    }
+
+    /** Render a prompt template with arguments. */
+    async getPrompt(
+        name: string,
+        arguments_: Record<string, unknown> = {},
+    ): Promise<MCPromptMessage[]> {
+        const result = await this.transport.request('get_prompt', {
+            name,
+            arguments: arguments_,
+        });
+        return result as MCPromptMessage[];
     }
 
     /** Check screen capture permission (macOS). */

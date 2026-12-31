@@ -70,6 +70,40 @@ export type MCPContent =
     | { type: 'image'; data: string; mime_type: string }
     | { type: 'resource'; uri: string; mime_type: string; data: unknown };
 
+/** MCP resource definition (mirrors native-host/src/mcp_server.rs MCPResource). */
+export interface MCPResource {
+    uri: string;
+    name: string;
+    description: string;
+    mime_type: string;
+}
+
+/** MCP prompt template definition (mirrors native-host/src/mcp_server.rs MCPrompt). */
+export interface MCPrompt {
+    name: string;
+    description: string;
+    arguments: MCPromptArgument[];
+}
+
+export interface MCPromptArgument {
+    name: string;
+    description?: string;
+    required?: boolean;
+}
+
+/** Rendered prompt message returned by getPrompt. */
+export interface MCPromptMessage {
+    role: string;
+    content: string;
+}
+
+/** Result of readResource. */
+export interface MCPResourceResult {
+    uri: string;
+    content: string;
+    mimeType: string;
+}
+
 // ============================================================
 // Typed argument/result types for each tool
 // ============================================================
