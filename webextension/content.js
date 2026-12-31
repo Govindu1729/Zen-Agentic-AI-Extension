@@ -142,6 +142,7 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
             sendResponse(agentObserve());
             break;
 
+
         case 'agent_click':
             handleAgentClick(message)
                 .then((result) => sendResponse(result))
@@ -156,6 +157,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         case 'agent_scroll':
             sendResponse(handleAgentScroll(message.direction, message.amount));
+            break;
+
+        case 'agent_form_scan':
+            sendResponse(agentFormScan());
             break;
 
         default:
@@ -387,6 +392,62 @@ function handleAgentScroll(direction, amount) {
     const up = direction === 'up' || direction === 'top';
     window.scrollBy({ top: up ? -delta : delta, behavior: 'smooth' });
     return { scrolled: direction || 'down', amount: Number(amount) || 1 };
+}
+
+/**
+ * Scan the page for form fields and return a structured field list.
+ * Each field includes: uid, type, name, id, placeholder, label, required, value.
+ */
+function agentFormScan() {
+    const fields = document.querySelectorAll('input, textarea, select');
+    const result = [];
+
+    for (const el of fields) {
+        if (!isElementVisible(el)) continue;
+
+        const tagName = el.tagName.toLowerCase();
+        const type = el.type || (tagName === 'textarea' ? 'textarea' : tagName === 'select' ? 'select' : 'text');
+        const name = el.name || el.getAttribute('name') || null;
+        const id = el.id || null;
+        const placeholder = el.placeholder || null;
+        const required = el.required || false;
+        const value = el.value || null;
+
+        // Try to find the associated label
+        let label = null;
+        if (id) {
+            const lab = document.querySelector(`label[for="${CSS.escape(id)}"]`);
+            if (lab) label = lab.textContent?.trim() || null;
+        }
+        // Fallback: check for aria-label or aria-labelledby
+        if (!label) {
+            label = el.getAttribute('aria-label') || null;
+            if (!label && el.hasAttribute('aria-labelledby')) {
+                const labelId = el.getAttribute('aria-labelledby');
+                const labelEl = document.getElementById(labelId);
+                if (labelEl) label = labelEl.textContent?.trim() || null;
+            }
+        }
+
+        result.push({
+            uid: generateElementUID(el),
+            type,
+            name,
+            id,
+            placeholder,
+            label,
+            required,
+            value,
+            tagName
+        });
+    }
+
+    return {
+        url: window.location.href,
+        title: document.title,
+        fieldCount: result.length,
+        fields: result
+    };
 }
 
 // Notify background script that content script is ready

@@ -162,6 +162,73 @@ async function planTask(taskDescription, observation, signal) {
 }
 
 /**
+ * Scan the page for form fields and plan per-field fill steps.
+ * Called from executeStep when a form_filling step is encountered.
+ */
+async function planFormFilling(taskDescription, signal) {
+    // Scan the page for form fields
+    const tabs = await browser.tabs.query({ active: true, currentWindow: true });
+    if (!tabs.length) throw new Error('No active tab');
+
+    const scan = await browser.tabs.sendMessage(tabs[0].id, {
+        action: 'agent_form_scan',
+    });
+
+    if (signal.aborted) throw new Error('Aborted');
+
+    if (!scan || !scan.fields || scan.fields.length === 0) {
+        return [];
+    }
+
+    // Extract field-value pairs from the task description.
+    // Supports patterns like:
+    //   "fill name with John Doe"
+    //   "set email to user@example.com"
+    //   "type hello in the message box"
+    const steps = [];
+    const taskLower = taskDescription.toLowerCase();
+
+    for (const field of scan.fields) {
+        const fieldIdentifiers = [
+            field.name,
+            field.id,
+            field.placeholder,
+            field.label,
+        ].filter(Boolean).map((s) => s.toLowerCase());
+
+        // Try to find a value mentioned in the task for this field
+        let value = null;
+        for (const identifier of fieldIdentifiers) {
+            // Pattern: "fill name with value" / "set email to value"
+            const fillPattern = new RegExp(`(?:fill|set|enter|type)\\s+${identifier}\\s+(?:with|to|as)\\s+([^,.]+)`, 'i');
+            const match = taskDescription.match(fillPattern);
+            if (match) {
+                value = match[1].trim();
+                break;
+            }
+
+            // Pattern: "name: value"
+            const colonPattern = new RegExp(`${identifier}\\s*:\\s*([^,.\\n]+)`, 'i');
+            const colonMatch = taskDescription.match(colonPattern);
+            if (colonMatch) {
+                value = colonMatch[1].trim();
+                break;
+            }
+        }
+
+        if (value) {
+            steps.push({
+                action: 'agent_type',
+                params: { text: value, field: field.name || field.id || field.placeholder || field.label },
+                description: `Type "${value}" into ${field.label || field.name || field.placeholder || field.id}`,
+            });
+        }
+    }
+
+    return steps;
+}
+
+/**
  * Plan using Ollama local LLM (if installed and running).
  * Expects Ollama at http://localhost:11434 with a model like "llama3.2" or "mistral".
  */
@@ -274,15 +341,9 @@ async function planWithKeywords(taskDescription, observation, signal) {
     // Form filling task
     if (taskLower.includes('fill') || taskLower.includes('form') || taskLower.includes('input')) {
         steps.push({
-            action: 'agent_observe',
-            params: {},
-            description: 'Observe form fields',
-        });
-        // TODO: parse form fields and generate fill steps
-        steps.push({
             action: 'form_filling',
-            params: { fields: [] },  // Placeholder
-            description: 'Fill form fields',
+            params: {},
+            description: 'Scan and fill form fields',
         });
     }
 
@@ -451,18 +512,35 @@ async function executeStep(step, signal) {
             }
 
             case 'form_filling': {
-                response = await browser.runtime.sendMessage({
-                    action: 'send_to_native',
-                    data: {
-                        id: `form_${Date.now()}`,
-                        method: 'call_mcp_tool',
-                        params: {
-                            tool_name: 'form_filling',
-                            arguments: params,
-                        },
-                    },
-                });
-                response = response?.result;
+                // Scan the page for form fields and generate per-field fill steps
+                const taskDescription = currentTask?.description || '';
+                const fillSteps = await planFormFilling(taskDescription, signal);
+
+                if (fillSteps.length === 0) {
+                    return {
+                        success: false,
+                        error: 'No form fields found or no values to fill',
+                        timestamp: Date.now(),
+                    };
+                }
+
+                // Execute each fill step
+                const results = [];
+                for (const fillStep of fillSteps) {
+                    const result = await executeStep(fillStep, signal);
+                    results.push(result);
+                    if (!result.success) {
+                        break;  // Stop on first failure
+                    }
+                }
+
+                const allSuccess = results.every((r) => r.success);
+                response = {
+                    success: allSuccess,
+                    filledCount: results.filter((r) => r.success).length,
+                    totalCount: fillSteps.length,
+                    results,
+                };
                 break;
             }
 
