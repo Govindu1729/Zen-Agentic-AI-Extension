@@ -25,6 +25,26 @@ pub struct MCPResource {
     pub mime_type: String,
 }
 
+/// MCP Prompt template definition (MCP spec: server/prompts)
+#[derive(Debug, Clone, Serialize)]
+pub struct MCPrompt {
+    pub name: String,
+    pub description: String,
+    /// Argument names the client may fill in; each entry is
+    /// `{name, description, required}`.
+    pub arguments: Vec<Value>,
+    /// Template messages rendered by get_prompt() — not serialized.
+    #[serde(skip)]
+    pub messages: Vec<PromptMessage>,
+}
+
+/// A rendered prompt message returned to the client.
+#[derive(Debug, Clone, Serialize)]
+pub struct MCPromptMessage {
+    pub role: String,
+    pub content: String,
+}
+
 /// MCP Tool Call Request
 #[derive(Debug, Clone, Deserialize)]
 pub struct MCPToolCall {
@@ -54,10 +74,18 @@ pub enum MCPContent {
     Resource { uri: String, mime_type: String, data: Value },
 }
 
+/// A prompt template message (role + body with {{name}} placeholders).
+#[derive(Debug, Clone)]
+pub struct PromptMessage {
+    role: String,
+    content: String,
+}
+
 /// MCP Server state
 pub struct MCPServer {
     tools: HashMap<String, MCPTool>,
     resources: HashMap<String, MCPResource>,
+    prompts: HashMap<String, MCPrompt>,
     /// Optional ML bridge for RAG tools. When absent, RAG tools return an
     /// explicit "backend unavailable" error instead of pretending success.
     ml_bridge: Option<std::sync::Arc<crate::ml_bridge::MlBridge>>,
@@ -68,9 +96,11 @@ impl MCPServer {
         let mut server = Self {
             tools: HashMap::new(),
             resources: HashMap::new(),
+            prompts: HashMap::new(),
             ml_bridge: None,
         };
         server.register_tools();
+        server.register_prompts();
         server
     }
 
@@ -78,6 +108,60 @@ impl MCPServer {
     pub fn with_ml_bridge(mut self, bridge: std::sync::Arc<crate::ml_bridge::MlBridge>) -> Self {
         self.ml_bridge = Some(bridge);
         self
+    }
+
+    /// Register prompt templates (MCP `prompts` capability). These are
+    /// user-controlled templates clients can list and render; they encode
+    /// the project's privacy-first workflow (local analysis, no cloud).
+    fn register_prompts(&mut self) {
+        self.prompts.insert(
+            "page-summarizer".to_string(),
+            MCPrompt {
+                name: "page-summarizer".to_string(),
+                description: "Summarize the current page, optionally focusing on a topic. Uses local extraction/NLP only.".to_string(),
+                arguments: vec![
+                    json!({"name": "page_text", "description": "Extracted text of the current page", "required": true}),
+                    json!({"name": "focus", "description": "Optional topic to emphasize", "required": false}),
+                    json!({"name": "max_words", "description": "Target summary length in words", "required": false}),
+                ],
+                messages: vec![PromptMessage {
+                    role: "user".to_string(),
+                    content: "Summarize the following web page text. Focus especially on: {{focus}}. Target length: about {{max_words}} words. Reply with a short bulleted summary, then one sentence on what the page is for.\n\n---\n{{page_text}}\n---".to_string(),
+                }],
+            },
+        );
+
+        self.prompts.insert(
+            "form-autofill".to_string(),
+            MCPrompt {
+                name: "form-autofill".to_string(),
+                description: "Plan how to fill a form from natural-language instructions, field by field.".to_string(),
+                arguments: vec![
+                    json!({"name": "fields", "description": "JSON array of form fields (name, type, required)", "required": true}),
+                    json!({"name": "instructions", "description": "Natural-language fill instructions", "required": true}),
+                ],
+                messages: vec![PromptMessage {
+                    role: "user".to_string(),
+                    content: "You are a careful form-filling assistant. Given these form fields: {{fields}} and these instructions: {{instructions}}, produce a JSON array of steps, one per field: {\"field\": <name>, \"value\": <value>}. Skip fields you cannot fill confidently and list them under \"skipped\". Values must come only from the instructions; never invent personal data.".to_string(),
+                }],
+            },
+        );
+
+        self.prompts.insert(
+            "session-replay-commentary".to_string(),
+            MCPrompt {
+                name: "session-replay-commentary".to_string(),
+                description: "Generate commentary for a recorded browser session (.zen-session events).".to_string(),
+                arguments: vec![
+                    json!({"name": "events", "description": "JSON array of recorded session events", "required": true}),
+                    json!({"name": "purpose", "description": "What the session demonstrates (bug repro, flow demo)", "required": false}),
+                ],
+                messages: vec![PromptMessage {
+                    role: "user".to_string(),
+                    content: "Explain this recorded browser session step by step for a developer who did not perform it. Purpose: {{purpose}}. Events: {{events}}. For each notable event give one short line: what happened and why it matters. End with a 2-sentence overview of the whole flow.".to_string(),
+                }],
+            },
+        );
     }
 
     fn register_tools(&mut self) {
@@ -564,6 +648,123 @@ impl MCPServer {
     #[allow(dead_code)] // public API surface; exercised by tests
     pub fn list_resources(&self) -> Vec<MCPResource> {
         self.resources.values().cloned().collect()
+    }
+
+    /// List registered prompt templates.
+    pub fn list_prompts(&self) -> Vec<MCPrompt> {
+        self.prompts.values().cloned().collect()
+    }
+
+    /// Render a prompt template with the given arguments.
+    ///
+    /// Arguments are substituted into `{{name}}` placeholders. Missing
+    /// optional arguments become empty strings; missing required arguments
+    /// are an error. This mirrors MCP `prompts/get` semantics without the
+    /// transport layer (clients receive the messages over native messaging).
+    pub fn get_prompt(
+        &self,
+        name: &str,
+        arguments: &HashMap<String, Value>,
+    ) -> Result<Vec<MCPromptMessage>, String> {
+        let prompt = self
+            .prompts
+            .get(name)
+            .ok_or_else(|| format!("Unknown prompt: {}", name))?;
+
+        for arg in &prompt.arguments {
+            let arg_name = arg.get("name").and_then(|v| v.as_str()).unwrap_or_default();
+            let required = arg.get("required").and_then(|v| v.as_bool()).unwrap_or(false);
+            if required {
+                match arguments.get(arg_name) {
+                    Some(v) if !v.is_null() && !(v.as_str().map(str::trim).unwrap_or("").is_empty()) => {}
+                    _ => return Err(format!("Missing required argument: {}", arg_name)),
+                }
+            }
+        }
+
+        // Render every template body, substituting {{name}} placeholders.
+        let render = |template: &str| -> String {
+            let mut out = template.to_string();
+            for (key, val) in arguments {
+                let placeholder = format!("{{{{{}}}}}", key);
+                let text = match val {
+                    Value::String(s) => s.clone(),
+                    other => other.to_string(),
+                };
+                out = out.replace(&placeholder, &text);
+            }
+            // Drop any leftover placeholders so templates never leak syntax.
+            for arg in &prompt.arguments {
+                if let Some(arg_name) = arg.get("name").and_then(|v| v.as_str()) {
+                    out = out.replace(&format!("{{{{{}}}}}", arg_name), "");
+                }
+            }
+            out
+        };
+
+        Ok(prompt.messages.iter().map(|m| MCPromptMessage {
+            role: m.role.clone(),
+            content: render(&m.content),
+        }).collect())
+    }
+
+    /// Read a registered resource. `dom_state` carries the live page context
+    /// injected by the extension with each request (the host has no DOM access).
+    pub fn read_resource(
+        &self,
+        uri: &str,
+        dom_state: &Value,
+    ) -> Result<(String, String), String> {
+        if !self.resources.contains_key(uri) {
+            return Err(format!("Unknown resource: {}", uri));
+        }
+        match uri {
+            "browser://current-tab" => {
+                if dom_state.as_object().map(|o| o.is_empty()).unwrap_or(true) {
+                    return Ok((
+                        uri.to_string(),
+                        json!({
+                            "available": false,
+                            "note": "No page context was injected with this request. Call list_mcp_tools/call_mcp_tool through the extension so dom_state is attached, or use get_tab_info."
+                        })
+                        .to_string(),
+                    ));
+                }
+                let text = dom_state.get("text")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string)
+                    .unwrap_or_default();
+                let title = dom_state.get("title").and_then(|v| v.as_str()).unwrap_or("");
+                let url = dom_state.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                Ok((
+                    uri.to_string(),
+                    json!({
+                        "available": true,
+                        "title": title,
+                        "url": url,
+                        "text": text,
+                    })
+                    .to_string(),
+                ))
+            }
+            "browser://history" => Ok((
+                uri.to_string(),
+                json!({
+                    "available": false,
+                    "note": "Browsing history is intentionally not exposed: MV3 removed blocking webRequest observers and the host has no access to browser history stores. Privacy-first by design; use list_network_requests for live requests on the current page."
+                })
+                .to_string(),
+            )),
+            "browser://cookies" => Ok((
+                uri.to_string(),
+                json!({
+                    "available": false,
+                    "note": "Cookie contents are not exposed by the native host. Use evaluate_script with document.cookie in the extension for the current page (subject to HttpOnly restrictions). Privacy-first by design."
+                })
+                .to_string(),
+            )),
+            _ => Err(format!("Unhandled resource: {}", uri)),
+        }
     }
 
     pub async fn execute_tool(

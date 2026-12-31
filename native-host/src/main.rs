@@ -267,6 +267,84 @@ async fn handle_message(
             }
         }
 
+        "list_mcp_resources" => {
+            let resources = state_guard.mcp_server.list_resources();
+            Ok(ipc::NativeMessage::response(
+                message.id,
+                serde_json::to_value(resources)?,
+            ))
+        }
+
+        "read_resource" => {
+            let params = message.params.as_object()
+                .ok_or_else(|| anyhow::anyhow!("Invalid params"))?
+                .clone();
+
+            let uri = params.get("uri")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow::anyhow!("Missing uri"))?;
+
+            // dom_state is injected by the extension with each request.
+            let dom_state = params
+                .get("dom_state")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+
+            match state_guard.mcp_server.read_resource(uri, &dom_state) {
+                Ok((uri, content)) => Ok(ipc::NativeMessage::response(
+                    message.id,
+                    serde_json::json!({
+                        "uri": uri,
+                        "content": content,
+                        "mimeType": "application/json"
+                    }),
+                )),
+                Err(e) => Ok(ipc::NativeMessage::error_response(
+                    message.id,
+                    -32602,
+                    e.to_string(),
+                )),
+            }
+        }
+
+        "list_mcp_prompts" => {
+            let prompts = state_guard.mcp_server.list_prompts();
+            Ok(ipc::NativeMessage::response(
+                message.id,
+                serde_json::to_value(prompts)?,
+            ))
+        }
+
+        "get_prompt" => {
+            let params = message.params.as_object()
+                .ok_or_else(|| anyhow::anyhow!("Invalid params"))?
+                .clone();
+
+            let name = params.get("name")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| anyhow::anyhow!("Missing name"))?;
+
+            let arguments = params.get("arguments")
+                .and_then(|v| v.as_object())
+                .cloned()
+                .unwrap_or(serde_json::Map::new());
+
+            let args_map: std::collections::HashMap<String, serde_json::Value> =
+                arguments.into_iter().collect();
+
+            match state_guard.mcp_server.get_prompt(name, &args_map) {
+                Ok(messages) => Ok(ipc::NativeMessage::response(
+                    message.id,
+                    serde_json::to_value(messages)?,
+                )),
+                Err(e) => Ok(ipc::NativeMessage::error_response(
+                    message.id,
+                    -32602,
+                    e.to_string(),
+                )),
+            }
+        }
+
         "connect_webdriver" => {
             let params = message.params.as_object()
                 .ok_or_else(|| anyhow::anyhow!("Invalid params"))?;
