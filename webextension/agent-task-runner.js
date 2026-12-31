@@ -393,6 +393,36 @@ async function planWithKeywords(taskDescription, observation, signal) {
         });
     }
 
+    // Extract links task
+    if (taskLower.includes('extract link') || taskLower.includes('get link') || taskLower.includes('find link')) {
+        steps.push({
+            action: 'extract_page_content',
+            params: { include_nlp: false, max_length: 5000 },
+            description: 'Extract page content (links will be in the result)',
+        });
+    }
+
+    // Find element task — use click as proxy (click resolves by text/selector)
+    if (taskLower.includes('find element') || taskLower.includes('locate') || taskLower.includes('find the')) {
+        const findMatch = taskDescription.match(/find (?:the )?["']?([^"']+)["']?/i);
+        if (findMatch) {
+            steps.push({
+                action: 'agent_click',
+                params: { text: findMatch[1] },
+                description: `Locate and click element matching "${findMatch[1]}"`,
+            });
+        }
+    }
+
+    // Analyze structure task — use page analysis as proxy
+    if (taskLower.includes('analyze structure') || taskLower.includes('page structure') || taskLower.includes('dom')) {
+        steps.push({
+            action: 'extract_page_content',
+            params: { include_nlp: true, max_length: 2000 },
+            description: 'Extract page content with NLP analysis (structure insights included)',
+        });
+    }
+
     // Fallback: extract page content
     if (steps.length === 0) {
         steps.push({
