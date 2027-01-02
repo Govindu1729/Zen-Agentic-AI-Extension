@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepublishOnly": "npm run build",
-    "test": "node --test dist/../test/*.test.js 2>/dev/null || node test/run.js"
+    "test": "node test/run.js"
   },
   "keywords": [
     "zen-browser",

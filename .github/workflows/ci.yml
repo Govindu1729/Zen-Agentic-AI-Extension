@@ -72,7 +72,9 @@ jobs:
           node --check webextension/background.js
           node --check webextension/sidebar.js
           node --check webextension/content.js
+          node --check webextension/session-recorder.js
           node --check webextension/agent-task-runner.js
+          node --check webextension/src/ui-icons.js
           node --check webextension/src/playground/mcp-playground.js
           node --check webextension/src/inspector/element-inspector.js
           echo "All extension JS files parse cleanly."

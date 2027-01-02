@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zen Agentic AI",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Agentic AI integration for Zen Browser with MCP, screen capture, and local ML",
   "author": "Zen Agentic Team",
   "homepage_url": "https://github.com/Govindu1729/Zen-Agentic-AI-Extension",
@@ -30,6 +30,18 @@
 
   "background": {
     "scripts": ["agent-task-runner.js", "background.js"]
+  },
+
+  "sidebar_action": {
+    "default_title": "Zen Agentic AI",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "96": "icons/icon-96.png",
+      "128": "icons/icon-128.png"
+    },
+    "default_popup": "sidebar.html"
   },
 
   "content_scripts": [

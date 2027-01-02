@@ -122,7 +122,7 @@ def main() -> int:
     print(f"\nDone. Artifacts in {DIST.relative_to(ROOT)}/")
     print("\nSubmission notes:")
     print("  - Firefox/AMO: upload the source or xpi; listing text in store/firefox-amo.md")
-    print("  - Chrome Web Store: MV3 since v0.3.0, current build v0.4.0 — listing prep in store/chrome-webstore.md")
+    print("  - Chrome Web Store: MV3 since v0.3.0, current build v0.4.1 — listing prep in store/chrome-webstore.md")
     print("  - Edge Add-ons: same zip as Chrome — store/edge-addons.md")
     return 0
 

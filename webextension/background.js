@@ -67,7 +67,7 @@ function connectToNativeHost() {
 
             // Unsolicited native messages: nothing to route in MV3 (no
             // persistent UI handle); log for debugging.
-            console.log('[Zen Agentic] Unsolicited native message:', message);
+            console.log('[Zen Agentic] Unsolicited native message:', response);
         });
 
         nativePort.onDisconnect.addListener(() => {
@@ -507,8 +507,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
  */
 console.log('[Zen Agentic] Background service worker initialized (MV3)');
 
-// Open the sidebar UI on toolbar action click (Zen/Firefox: sidebar API;
-// Chrome fallback: open sidebar.html as a tab so the UI still works).
+// Open the sidebar UI on toolbar action click.
+// - Firefox/Zen: sidebar_action is declared in the manifest, so clicking the
+//   toolbar button opens the native sidebar directly (onClicked does not fire).
+// - Chrome/Edge: no sidebar API; action.onClicked opens sidebar.html in a tab.
 browser.action.onClicked.addListener(() => {
     if (browser.sidebarAction && browser.sidebarAction.open) {
         browser.sidebarAction.open().catch(() => openUiAsTab());
@@ -519,6 +521,12 @@ browser.action.onClicked.addListener(() => {
 
 function openUiAsTab() {
     browser.tabs.create({ url: browser.runtime.getURL('sidebar.html') }).catch(() => {});
+}
+
+// Point the native sidebar at sidebar.html so Firefox/Zen users get the full
+// UI (chat, playground, inspector, sessions) instead of a blank panel.
+if (browser.sidebarAction && browser.sidebarAction.setPanel) {
+    browser.sidebarAction.setPanel({ panel: browser.runtime.getURL('sidebar.html') }).catch(() => {});
 }
 
 // Reconnect on demand if the worker was terminated while a port existed

@@ -10,7 +10,7 @@ Artifacts are built with `python3 scripts/package_extension.py` into `dist/`:
 
 ## Target marketplaces
 
-1. **Firefox Add-ons (AMO)** — `store/firefox-amo.md` — primary, MV3 build (v0.4.0)
+1. **Firefox Add-ons (AMO)** — `store/firefox-amo.md` — primary, MV3 build (v0.4.1)
 2. **Chrome Web Store** — `store/chrome-webstore.md` — MV3 ready
 3. **Edge Add-ons** — `store/edge-addons.md` — same zip as Chrome, MV3 ready
 4. **Zen Browser** — side-load the xpi; Zen is Firefox-based, no store review

@@ -406,10 +406,21 @@ btnAnalyze.addEventListener('click', async () => {
   }
 });
 
-/** Screen capture handler */
+/** Screen capture handler (macOS: real frames; Windows/Linux: honest stub) */
 btnScreenCapture.addEventListener('click', async () => {
   addMessage('Requesting screen capture...', 'system');
   try {
+    const init = await sendToNative('init_screen_capture');
+    const platform = (init && init.platform) || 'unknown';
+
+    if (platform !== 'macos') {
+      addMessage(
+        `Screen capture is not implemented on ${platform} yet — the native host returns no frames on this platform. Everything else (MCP tools, agent tasks, sessions) works. Track it in the repo issues.`,
+        'system'
+      );
+      return;
+    }
+
     const perm = await sendToNative('check_screen_capture_permission');
     if (perm && perm.has_permission === false) {
       addMessage('Screen Recording permission not granted.\nSystem Settings → Privacy & Security → Screen & System Audio Recording, enable zen-agentic-native, then restart Zen.', 'error');
