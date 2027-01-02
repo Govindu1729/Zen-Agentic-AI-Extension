@@ -180,6 +180,10 @@ browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
  */
 function resolveElement(selector) {
     if (!selector) return null;
+    // The inspector stamps picked elements with data-zen-uid; resolve those
+    // first so UIDs handed to the agent loop work across reloads.
+    const byUid = document.querySelector(`[data-zen-uid="${CSS.escape(String(selector))}"]`);
+    if (byUid) return byUid;
     try {
         return document.querySelector(selector);
     } catch (_) {

@@ -1073,6 +1073,28 @@ if (btnPickedCopy) {
   });
 }
 
+// "Copy as agent action": turn the picked element into a ready-made agent
+// task-runner step (agent_click or agent_type), so users can visually
+// compose agentic tasks. Prefers the stable data-zen-uid stamp.
+const btnPickedAgent = document.getElementById('btnPickedAgent');
+if (btnPickedAgent) {
+  btnPickedAgent.addEventListener('click', async () => {
+    if (!pickedElement) return;
+    const isTextField = ['INPUT', 'TEXTAREA'].includes(pickedElement.tagName)
+      || pickedElement.a11y?.role === 'textbox';
+    const step = isTextField
+      ? { action: 'agent_type', params: { uid: pickedElement.uid, text: '', field: pickedElement.uid }, description: `Type into the picked ${pickedElement.tagName} element` }
+      : { action: 'agent_click', params: { uid: pickedElement.uid }, description: `Click the picked ${pickedElement.tagName} element` };
+    const json = JSON.stringify(step, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      addMessage(`Agent action copied:\n${json}`, 'assistant');
+    } catch {
+      addMessage(`Agent action (copy failed — select manually):\n${json}`, 'system');
+    }
+  });
+}
+
 // ============================================================
 // Boot
 // ============================================================
